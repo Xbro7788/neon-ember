@@ -45,9 +45,10 @@
         <section class="panel hero-panel">
           <div class="panel-heading"><span>冒险者</span><span class="tiny-tag">LV.<b id="heroLevel">01</b></span></div>
           <div class="hero-profile">
-            <div class="portrait-frame"><canvas id="portrait" width="96" height="96"></canvas><span class="portrait-glow"></span></div>
-            <div><h2>烬火游侠</h2><p>高机动 · 脉冲射击</p></div>
+            <button class="portrait-frame" id="portraitButton" aria-label="查看已选卡牌与属性"><canvas id="portrait" width="96" height="96"></canvas><span class="portrait-glow"></span></button>
+            <div><h2>烬火游侠</h2><p>点击头像 · 查看卡牌与属性</p></div>
           </div>
+          <div class="portrait-cards" id="portraitCards" aria-label="已选卡牌"></div>
           <div class="vital-label"><span>生命值</span><strong><span id="hpText">100</span><small> / <span id="maxHpText">100</span></small></strong></div>
           <div class="health-track"><div id="healthBar"></div><span class="health-segments"></span></div>
           <div class="dash-row">
@@ -99,6 +100,7 @@
                 <div class="hud-health-track"><div id="hudHealthBar"></div><span></span></div>
                 <div class="hud-dash" id="hudDash"><span>↯</span><b id="hudDashText">闪避就绪</b></div>
               </div>
+              <button class="hud-profile" id="hudProfileBtn" aria-label="查看已选卡牌与属性"><span class="hud-avatar">烬</span><span class="hud-cards" id="hudCards"></span></button>
               <div class="hud-resources"><span class="hud-coin">◆ <b id="hudCoinCount">0</b></span><span class="hud-kill">× <b id="hudKillCount">0</b></span></div>
               <button class="hud-weapon" id="hudWeaponSwitch" aria-label="切换武器"><span id="hudWeaponIcon">✦</span><span id="hudWeaponName">脉冲步枪</span><kbd>Q</kbd></button>
             </div>
@@ -275,6 +277,19 @@
     <div class="drawer-content"></div>
   </aside>
 
+  <div class="modal hidden" id="buildModal" role="dialog" aria-modal="true" aria-labelledby="buildTitle">
+    <div class="build-card">
+      <button class="modal-close" id="closeBuild" aria-label="关闭卡牌属性总览">×</button>
+      <div class="eyebrow">RUN BUILD</div>
+      <h2 id="buildTitle">卡牌与属性</h2>
+      <p class="build-subtitle">本局已获得的强化与实时属性。</p>
+      <div class="build-summary" id="buildSummary"></div>
+      <h3>已选卡牌 <span id="buildCardCount">0</span></h3>
+      <div class="build-cards" id="buildCards"></div>
+      <button class="primary-button" id="closeBuildBtn">返回冒险</button>
+    </div>
+  </div>
+
   <div class="modal hidden" id="guideModal" role="dialog" aria-modal="true" aria-labelledby="guideTitle">
     <div class="guide-card">
       <button class="modal-close" id="closeGuide" aria-label="关闭操作指南">×</button>
@@ -291,6 +306,6 @@
     </div>
   </div>
 
-  <script src="game.js?v=1.4.0"></script>
+  <script src="game.js?v=1.5.0"></script>
 </body>
 </html>
