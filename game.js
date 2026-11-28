@@ -156,6 +156,7 @@
   let bullets = [];
   let enemyBullets = [];
   let particles = [];
+  let explosionWaves = [];
   let drops = [];
   let damageTexts = [];
   let obstacles = [];
@@ -410,6 +411,7 @@
     bullets = [];
     enemyBullets = [];
     particles = [];
+    explosionWaves = [];
     drops = [];
     damageTexts = [];
     hazards = [];
@@ -446,6 +448,7 @@
     bullets = [];
     enemyBullets = [];
     particles = [];
+    explosionWaves = [];
     drops = [];
     damageTexts = [];
     hazards = [];
@@ -1272,22 +1275,28 @@
   }
 
   function explode(x, y, radius, damage, source = 'barrel') {
-    if (explosionDepth > 4) return;
+    if (explosionDepth > 2) return;
     explosionDepth++;
+    explosionWaves.push({ x, y, radius, maxRadius: radius, life: 0.45, maxLife: 0.45, color: source === 'player' ? '#ffc36b' : '#ff8a5c' });
     burst(x, y, '#ffb36b', 28, 220);
     addParticle(x, y, '#fff0b0', 0.22, radius * 0.5, 0, 0);
     if (source === 'barrel') screenShake = Math.max(screenShake, 9);
     else if (source === 'volatile') screenShake = Math.max(screenShake, 2);
     sound('boss');
     for (const enemy of enemies) {
-      if (!enemy.dead && distance({ x, y }, enemy) < radius + enemy.r) damageEnemy(enemy, damage, false);
+      if (enemy.dead) continue;
+      const d = distance({ x, y }, enemy);
+      if (d < radius + enemy.r) damageEnemy(enemy, damage * (1 - clamp(d / (radius + enemy.r), 0, 1) * 0.65), false);
     }
-    if (source === 'barrel') {
+    if (source === 'barrel' && explosionDepth === 1) {
       for (const prop of props) {
         if (!prop.dead && distance({ x, y }, prop) < radius + prop.r) damageProp(prop, damage * 1.4);
       }
     }
-    if (source === 'barrel') hurtPlayer(damage * 0.7);
+    if (source === 'barrel') {
+      const d = distance({ x, y }, player);
+      if (d < radius + player.r) hurtPlayer(damage * 0.7 * (1 - clamp(d / (radius + player.r), 0, 1) * 0.6));
+    }
     explosionDepth--;
   }
 
@@ -1480,6 +1489,12 @@
   }
 
   function updateParticles(dt) {
+    for (let i = explosionWaves.length - 1; i >= 0; i--) {
+      const wave = explosionWaves[i];
+      wave.life -= dt;
+      wave.radius = wave.maxRadius * (1 - Math.pow(clamp(wave.life / wave.maxLife, 0, 1), 2));
+      if (wave.life <= 0) explosionWaves.splice(i, 1);
+    }
     for (let i = particles.length - 1; i >= 0; i--) {
       const p = particles[i];
       p.life -= dt;
@@ -2189,6 +2204,7 @@
     drawFloor();
     drawDecor();
     drawHazards();
+    drawExplosionWaves();
     drawClouds();
     drawObstacles();
     drawProps();
@@ -2321,6 +2337,15 @@
     for (const prop of props) {
       if (prop.dead) continue;
       const { x, y, r, type } = prop;
+      if (type === 'barrel') {
+        ctx.strokeStyle = 'rgba(255,117,108,.12)';
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([5, 8]);
+        ctx.beginPath();
+        ctx.arc(x, y, 105, 0, TAU);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
       ctx.save();
       ctx.translate(Math.round(x), Math.round(y));
       ctx.fillStyle = 'rgba(0,0,0,.3)';
@@ -2388,6 +2413,21 @@
         ctx.fillRect(-r, -r - 9, r * 2 * clamp(prop.hp / prop.maxHp, 0, 1), 4);
       }
       ctx.restore();
+    }
+  }
+
+  function drawExplosionWaves() {
+    for (const wave of explosionWaves) {
+      const alpha = clamp(wave.life / wave.maxLife, 0, 1);
+      ctx.fillStyle = `rgba(255,138,92,${alpha * 0.16})`;
+      ctx.beginPath();
+      ctx.arc(wave.x, wave.y, wave.radius, 0, TAU);
+      ctx.fill();
+      ctx.strokeStyle = `rgba(255,224,160,${alpha * 0.85})`;
+      ctx.lineWidth = 3 * alpha + 1;
+      ctx.beginPath();
+      ctx.arc(wave.x, wave.y, wave.radius, 0, TAU);
+      ctx.stroke();
     }
   }
 
@@ -2849,12 +2889,29 @@
   function drawPlayer() {
     const p = player;
     if (p.invuln > 0 && Math.floor(elapsed * 18) % 2 === 0 && state === 'playing') ctx.globalAlpha = 0.5;
+    const direction = Math.round((((p.angle % TAU) + TAU) % TAU) / (Math.PI / 4)) % 8;
+    const front = direction >= 1 && direction <= 3;
+    const back = direction >= 5 && direction <= 7;
+    const side = direction === 0 || direction === 4;
+    const face = direction === 0 ? 1 : direction === 4 ? -1 : front ? (direction === 1 ? 1 : direction === 3 ? -1 : 0) : 0;
+    const anchors = [{ x: 16, y: -8 }, { x: 13, y: 1 }, { x: 0, y: 10 }, { x: -13, y: 1 }, { x: -16, y: -8 }, { x: -13, y: -16 }, { x: 0, y: -18 }, { x: 13, y: -16 }];
+
     ctx.save();
     ctx.translate(Math.round(p.x), Math.round(p.y));
     ctx.fillStyle = 'rgba(0,0,0,.36)';
     ctx.beginPath();
     ctx.ellipse(0, 20, p.dashTimer > 0 ? 27 : 21, 6, 0, 0, TAU);
     ctx.fill();
+    if (p.charging && getCurrentWeapon().charge) {
+      const ratio = clamp(p.chargeTimer / getCurrentWeapon().charge, 0, 1);
+      ctx.strokeStyle = 'rgba(101,227,177,' + (0.35 + ratio * 0.55) + ')';
+      ctx.lineWidth = 2 + ratio * 2;
+      ctx.beginPath();
+      ctx.arc(0, -4, 28 + ratio * 10, -Math.PI / 2, -Math.PI / 2 + TAU * ratio);
+      ctx.stroke();
+      if (Math.random() < 0.25) addParticle(p.x + random(-22, 22), p.y + random(-24, 18), '#65e3b1', 0.35, 2, 0, -20);
+    }
+
     const bob = p.moving ? Math.sin(elapsed * 18) * 1.4 : Math.sin(elapsed * 3) * 0.6;
     const step = p.moving ? Math.sin(elapsed * 18) * 3 : 0;
     ctx.translate(0, bob);
@@ -2863,64 +2920,64 @@
       const squash = p.landingTimer / 0.18;
       ctx.scale(1 + squash * 0.08, 1 - squash * 0.1);
       ctx.translate(0, squash * 3);
-    }
-    if (p.switchPose > 0) ctx.rotate(Math.sin((1 - p.switchPose / 0.28) * Math.PI) * -0.08);
+    } else if (p.moving) ctx.rotate(p.moveX * 0.025);
+    if (p.switchPose > 0) ctx.rotate(Math.sin((1 - p.switchPose / 0.28) * Math.PI) * -0.06);
     if (p.hitFlash > 0) ctx.rotate(Math.sin(elapsed * 45) * p.hitFlash * 0.08);
 
-    const bodyAngle = p.angle + Math.PI / 2;
-    ctx.save();
-    ctx.rotate(bodyAngle);
-
+    const backX = -Math.cos(p.angle);
+    const backY = -Math.sin(p.angle);
     const scarfWave = Math.sin(elapsed * 8) * 3 + (p.moving ? Math.sin(elapsed * 18) * 4 : 0);
     ctx.fillStyle = '#111e27';
-    ctx.fillRect(-10, 8, 20, 22);
+    ctx.fillRect(backX * 15 - 7, -16 + backY * 15, 14, 22);
     ctx.fillStyle = '#304a52';
-    ctx.fillRect(-8, 9, 16, 18);
+    ctx.fillRect(backX * 17 - 5, -15 + backY * 17, 10, 18);
     ctx.fillStyle = '#58e1d2';
-    ctx.fillRect(-8, 20, 16, 4);
+    ctx.fillRect(backX * 18 - 5, -5 + backY * 18, 10, 4);
     ctx.fillStyle = '#172a33';
-    ctx.fillRect(-12, 24 + scarfWave, 9, 6);
-    ctx.fillRect(3, 24 - scarfWave * 0.5, 9, 6);
-    ctx.fillStyle = '#3f626a';
-    ctx.fillRect(-7, 11, 5, 13);
-    ctx.fillStyle = '#b8f36b';
-    ctx.fillRect(-7, 11, 5, 2);
+    ctx.fillRect(backX * 24 - 6 + scarfWave, -8 + backY * 24, 10, 6);
+    ctx.fillRect(backX * 20 - 4, -12 + backY * 20 - scarfWave * 0.5, 8, 5);
 
+    const legShift = side ? face * step * 0.55 : step;
     ctx.fillStyle = '#07121b';
-    ctx.fillRect(-12, -4, 9, 19 + step);
-    ctx.fillRect(3, -4, 9, 19 - step);
+    ctx.fillRect(-12, -3, 9, 20 + legShift);
+    ctx.fillRect(3, -3, 9, 20 - legShift);
     ctx.fillStyle = '#263d48';
-    ctx.fillRect(-10, -3, 7, 15 + step);
-    ctx.fillRect(3, -3, 7, 15 - step);
+    ctx.fillRect(-10, -2, 7, 15 + legShift);
+    ctx.fillRect(3, -2, 7, 15 - legShift);
     ctx.fillStyle = '#3e5b64';
-    ctx.fillRect(-10, 1, 7, 6 + step);
-    ctx.fillRect(3, 1, 7, 6 - step);
+    ctx.fillRect(-10, 2, 7, 6 + legShift);
+    ctx.fillRect(3, 2, 7, 6 - legShift);
     ctx.fillStyle = '#0b1820';
-    ctx.fillRect(-11, 12 + step, 9, 7);
-    ctx.fillRect(2, 12 - step, 9, 7);
+    ctx.fillRect(-11, 13 + legShift, 9, 7);
+    ctx.fillRect(2, 13 - legShift, 9, 7);
     ctx.fillStyle = '#58e1d2';
-    ctx.fillRect(-11, 16 + step, 9, 2);
-    ctx.fillRect(2, 16 - step, 9, 2);
+    ctx.fillRect(-11, 17 + legShift, 9, 2);
+    ctx.fillRect(2, 17 - legShift, 9, 2);
     ctx.fillStyle = '#172c35';
-    ctx.fillRect(-10, 7 + step, 7, 5);
-    ctx.fillRect(3, 7 - step, 7, 5);
-    ctx.fillStyle = '#6f8d8c';
-    ctx.fillRect(-9, 8 + step, 5, 2);
-    ctx.fillRect(4, 8 - step, 5, 2);
+    ctx.fillRect(-10, 8 + legShift, 7, 5);
+    ctx.fillRect(3, 8 - legShift, 7, 5);
+
+    const farArmX = direction === 0 ? -13 : direction === 4 ? 13 : -13;
+    ctx.fillStyle = '#172a33';
+    ctx.fillRect(farArmX, -13, 7, 22);
+    ctx.fillStyle = '#3e5b64';
+    ctx.fillRect(farArmX + 1, -11, 5, 14);
+    ctx.fillStyle = '#d6b58f';
+    ctx.fillRect(farArmX + 1, 5, 5, 6);
 
     ctx.fillStyle = '#07121b';
-    ctx.fillRect(-14, -17, 28, 30);
+    ctx.fillRect(back ? -13 : -14, -17, back ? 26 : 28, 31);
     ctx.fillStyle = '#e7f1e9';
-    ctx.fillRect(-11, -14, 22, 24);
+    ctx.fillRect(back ? -10 : -11, -14, back ? 20 : 22, 24);
     ctx.fillStyle = '#b7c9c7';
-    ctx.fillRect(-11, 3, 22, 7);
+    ctx.fillRect(back ? -10 : -11, 3, back ? 20 : 22, 7);
     ctx.fillStyle = '#243c46';
-    ctx.fillRect(-11, -12, 7, 20);
+    ctx.fillRect(back ? -10 : -11, -12, 7, 20);
     ctx.fillStyle = '#344f59';
-    ctx.fillRect(-9, -11, 5, 15);
+    ctx.fillRect(back ? -8 : -9, -11, 5, 15);
     ctx.fillStyle = '#b8f36b';
-    ctx.fillRect(-11, -13, 6, 4);
-    ctx.fillRect(6, -10, 5, 11);
+    ctx.fillRect(back ? -10 : -11, -13, 6, 4);
+    ctx.fillRect(back ? 5 : 6, -10, 5, 11);
     ctx.fillStyle = '#58e1d2';
     ctx.fillRect(1, -8, 6, 5);
     ctx.fillStyle = '#263d48';
@@ -2935,9 +2992,22 @@
     ctx.fillRect(-12, 6, 24, 4);
     ctx.fillStyle = '#ffc36b';
     ctx.fillRect(-2, 6, 4, 4);
-    ctx.fillStyle = '#597078';
-    ctx.fillRect(-12, 11, 5, 3);
-    ctx.fillRect(7, 11, 5, 3);
+
+    if (back) {
+      ctx.fillStyle = '#172a33';
+      ctx.fillRect(-9, -10, 18, 19);
+      ctx.fillStyle = '#3f626a';
+      ctx.fillRect(-7, -8, 14, 14);
+      ctx.fillStyle = '#58e1d2';
+      ctx.fillRect(-5, -6, 10, 3);
+      ctx.fillStyle = '#b8f36b';
+      ctx.fillRect(-2, -1, 4, 5);
+    } else {
+      ctx.fillStyle = '#263d48';
+      ctx.fillRect(-13, -14, 6, 17);
+      ctx.fillStyle = '#496671';
+      ctx.fillRect(-12, -12, 4, 10);
+    }
 
     ctx.fillStyle = '#07121b';
     ctx.fillRect(-12, -34, 24, 21);
@@ -2945,31 +3015,47 @@
     ctx.fillRect(-10, -32, 20, 17);
     ctx.fillStyle = '#3c5660';
     ctx.fillRect(-9, -32, 18, 5);
-    ctx.fillStyle = '#e7f1e9';
-    ctx.fillRect(-8, -27, 16, 9);
-    ctx.fillStyle = '#d6b58f';
-    ctx.fillRect(-6, -25, 12, 6);
-    const blink = Math.sin(elapsed * 0.8) > 0.988;
-    if (p.hitFlash > 0) {
-      ctx.fillStyle = '#6e2f3c';
-      ctx.fillRect(-6, -24, 2, 2); ctx.fillRect(-3, -21, 2, 2);
-      ctx.fillRect(-3, -24, 2, 2); ctx.fillRect(-6, -21, 2, 2);
-      ctx.fillRect(2, -24, 2, 2); ctx.fillRect(5, -21, 2, 2);
-      ctx.fillRect(5, -24, 2, 2); ctx.fillRect(2, -21, 2, 2);
+    if (!back) {
+      ctx.fillStyle = '#e7f1e9';
+      ctx.fillRect(side ? (face === 1 ? -2 : -8) : -8, -27, side ? 10 : 16, 9);
+      ctx.fillStyle = '#d6b58f';
+      ctx.fillRect(side ? (face === 1 ? 2 : -8) : -6, -25, side ? 6 : 12, 6);
+      const blink = Math.sin(elapsed * 0.8) > 0.988;
+      if (p.hitFlash > 0) {
+        ctx.fillStyle = '#6e2f3c';
+        const ex = side ? (face === 1 ? 4 : -6) : -5;
+        ctx.fillRect(ex, -24, 2, 2); ctx.fillRect(ex + 3, -21, 2, 2);
+        ctx.fillRect(ex + 3, -24, 2, 2); ctx.fillRect(ex, -21, 2, 2);
+      } else {
+        ctx.fillStyle = blink ? '#d6b58f' : '#0c2029';
+        ctx.fillRect(side ? (face === 1 ? 4 : -6) : -5, -23, 3, blink ? 1 : 3);
+        if (!side) ctx.fillRect(3, -23, 3, blink ? 1 : 3);
+      }
+      ctx.fillStyle = '#58e1d2';
+      ctx.fillRect(side ? (face === 1 ? -1 : -10) : -10, -30, side ? 11 : 20, 6);
+      ctx.fillStyle = '#bff9ed';
+      ctx.fillRect(side ? (face === 1 ? 3 : -8) : -7, -29, side ? 5 : 14, 2);
     } else {
-      ctx.fillStyle = blink ? '#d6b58f' : '#0c2029';
-      ctx.fillRect(-6, -23, 3, blink ? 1 : 3);
-      ctx.fillRect(3, -23, 3, blink ? 1 : 3);
+      ctx.fillStyle = '#172a33';
+      ctx.fillRect(-8, -27, 16, 10);
+      ctx.fillStyle = '#3f626a';
+      ctx.fillRect(-6, -25, 12, 6);
     }
-    ctx.fillStyle = '#58e1d2';
-    ctx.fillRect(-10, -30, 20, 6);
-    ctx.fillStyle = '#bff9ed';
-    ctx.fillRect(-7, -29, 14, 2);
     ctx.fillStyle = '#b8f36b';
     ctx.fillRect(-6, -35, 12, 3);
     ctx.fillRect(-9, -32, 3, 5);
     ctx.fillStyle = '#ff9466';
-    ctx.fillRect(7, -27, 6, 3);
+    ctx.fillRect(back ? -9 : 7, -27, 6, 3);
+
+    const nearArmX = direction === 0 ? 13 : direction === 4 ? -13 : face >= 0 ? 13 : -13;
+    ctx.fillStyle = '#07121b';
+    ctx.fillRect(nearArmX, -13, 7, 20);
+    ctx.fillStyle = '#5c4335';
+    ctx.fillRect(nearArmX + 1, -11, 5, 13);
+    ctx.fillStyle = '#d6b58f';
+    ctx.fillRect(nearArmX + 1, 4, 5, 6);
+    ctx.fillStyle = '#58e1d2';
+    ctx.fillRect(nearArmX + 1, 8, 5, 2);
 
     if (p.hitFlash > 0) {
       ctx.globalAlpha = p.hitFlash * 4;
@@ -2978,10 +3064,9 @@
     }
     ctx.restore();
 
-    const anchorX = Math.cos(bodyAngle) * 10 - Math.sin(bodyAngle) * -12;
-    const anchorY = Math.sin(bodyAngle) * 10 + Math.cos(bodyAngle) * -12;
+    const anchor = anchors[direction];
     ctx.save();
-    ctx.translate(anchorX, anchorY);
+    ctx.translate(anchor.x, anchor.y);
     drawHeldWeapon(p);
     ctx.restore();
     ctx.restore();
