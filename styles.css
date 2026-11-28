@@ -525,6 +525,14 @@ kbd { font-family: monospace; font-size: 9px; border: 1px solid rgba(255,255,255
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
 
+.app:not(.menu-mode) { position: fixed; inset: 0; width: 100vw; height: 100dvh; max-width: none; padding: 0; }
+.app:not(.menu-mode) .layout,
+.app:not(.menu-mode) .game-column,
+.app:not(.menu-mode) .stage-frame,
+.app:not(.menu-mode) .canvas-wrap,
+.app:not(.menu-mode) #gameCanvas { width: 100%; height: 100%; max-width: none; min-width: 0; }
+.app:not(.menu-mode) .stage-topline { display: none !important; }
+
 html, body, canvas, button, [data-layout-key] { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 button { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
 #gameCanvas { -webkit-user-drag: none; }
