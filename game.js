@@ -15,7 +15,7 @@
   const choice = (arr) => arr[Math.floor(Math.random() * arr.length)];
   const formatTime = (seconds) => `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
 
-  const ROOMS = [
+  const BASE_ROOMS = [
     { name: '余烬前哨', type: 'combat', waves: 2, label: '战斗房', modifier: '不稳定的余烬', desc: '敌人被击败后有几率掉落治疗核心。', floor: '#101b25', tile: '#14222d', accent: '#b8f36b' },
     { name: '回声温室', type: 'combat', waves: 2, label: '战斗房', modifier: '急速进化', desc: '遗迹生物移动速度提升 15%。', floor: '#10201f', tile: '#162b28', accent: '#65e3b1' },
     { name: '遗落宝库', type: 'treasure', waves: 0, label: '宝箱房', modifier: '沉睡的馈赠', desc: '靠近古老宝箱，免费获取一项随机强化。', floor: '#191b25', tile: '#232536', accent: '#ffc36b' },
@@ -26,6 +26,29 @@
     { name: '静默营地', type: 'rest', waves: 0, label: '营地', modifier: '余烬篝火', desc: '靠近篝火恢复 35 点生命，并获得一项强化。', floor: '#111f22', tile: '#182a2d', accent: '#65e3b1' },
     { name: '棱镜回廊', type: 'elite', waves: 2, label: '精英房', modifier: '镜像守卫', desc: '精英守卫成组出现，击破它们才能开启出口。', floor: '#1b1930', tile: '#252342', accent: '#a99aff', doubleShot: true },
     { name: '棱镜核心', type: 'boss', waves: 1, label: 'Boss 房', modifier: '守护者协议', desc: '击败棱镜守卫，终结这场冒险。', floor: '#171526', tile: '#211e35', accent: '#ff7aa8' }
+  ];
+  const ROOM_CHAPTERS = [
+    BASE_ROOMS,
+    [
+      { ...BASE_ROOMS[0], name: '苔潮入口', floor: '#10211f', tile: '#17302b', accent: '#65e3b1' },
+      { ...BASE_ROOMS[5], name: '碎光回廊', floor: '#191b2b', tile: '#24263c', accent: '#a99aff' },
+      { ...BASE_ROOMS[2], name: '沉船宝库', floor: '#17232a', tile: '#20313b', accent: '#ffc36b' },
+      { ...BASE_ROOMS[4], name: '铁锈兵营', floor: '#251e1a', tile: '#332923', accent: '#ff9466' },
+      { ...BASE_ROOMS[7], name: '灰烬营地', floor: '#142022', tile: '#1d2d30', accent: '#65e3b1' },
+      { ...BASE_ROOMS[1], name: '孢子深井', floor: '#12231c', tile: '#1a3327', accent: '#8ee68a' },
+      { ...BASE_ROOMS[6], name: '雷暴祭坛', floor: '#1d1b2c', tile: '#2a2740', accent: '#8cb8ff' },
+      { ...BASE_ROOMS[3], name: '旅行驿站', floor: '#241f1a', tile: '#332b24', accent: '#ffc36b' },
+      { ...BASE_ROOMS[8], name: '镜面王座', floor: '#1c1930', tile: '#292542', accent: '#c69aff' },
+      { ...BASE_ROOMS[9], name: '虚空棱镜', floor: '#130f20', tile: '#1d1830', accent: '#ff7aa8' }
+    ]
+  ];
+  let ROOMS = ROOM_CHAPTERS[0];
+  let chapter = 1;
+  let pendingChapterAdvance = false;
+  const ROOM_LAYOUTS = [
+    { id: 'pillars', label: '柱子阵' }, { id: 'cross', label: '十字回廊' }, { id: 'ring', label: '环形祭坛' },
+    { id: 'lanes', label: '三通道' }, { id: 'islands', label: '废墟群岛' }, { id: 'maze', label: '错位迷宫' },
+    { id: 'fortress', label: '堡垒出口' }, { id: 'open', label: '开阔战场' }
   ];
   const COMBAT_ROOM_TYPES = new Set(['combat', 'elite', 'trap', 'boss']);
 
@@ -52,7 +75,7 @@
     { id: 'maxhp', name: '生命容器', icon: '♥', desc: '最大生命值提升 25，并立即恢复 25 点。', rarity: '普通', color: '#a7bdc7', weight: 10, max: 5, apply: (p) => { p.maxHp += 25; p.hp = Math.min(p.maxHp, p.hp + 25); } },
     { id: 'armor', name: '相位涂层', icon: '◇', desc: '每受到一次伤害减少 3 点。', rarity: '稀有', color: '#ffb36b', weight: 8, max: 4, apply: (p) => p.armor += 3 },
     { id: 'dash', name: '零秒引擎', icon: '↯', desc: '闪避冷却时间缩短 18%。', rarity: '普通', color: '#a7bdc7', weight: 9, max: 4, apply: (p) => p.dashCooldown *= 0.82 },
-    { id: 'lifesteal', name: '余烬虹吸', icon: '❖', desc: '击败敌人时有 14% 几率恢复 3 点生命。', rarity: '史诗', color: '#ff7aa8', weight: 4, max: 3, apply: (p) => p.lifesteal += 0.14 },
+    { id: 'lifesteal', name: '余烬虹吸', icon: '❖', desc: '每击败一个敌人恢复 2 点生命，可叠加。', rarity: '史诗', color: '#ff7aa8', weight: 4, max: 3, apply: (p) => p.lifesteal += 2 },
     { id: 'magnet', name: '引力核心', icon: '◎', desc: '拾取范围大幅提升，余烬自动向你聚集。', rarity: '普通', color: '#a7bdc7', weight: 8, max: 3, apply: (p) => p.magnet += 110 },
     { id: 'explosive', name: '爆裂弹头', icon: '✹', desc: '击败敌人时引发爆炸，伤害附近目标。', rarity: '史诗', color: '#ff9466', weight: 4, max: 3, apply: (p) => p.explosive++ },
     { id: 'regen', name: '再生纳米', icon: '✚', desc: '每 8 秒恢复 2 点生命值。', rarity: '稀有', color: '#65e3b1', weight: 7, max: 3, apply: (p) => p.regen += 2 },
@@ -79,6 +102,7 @@
   const FRAME_INTERVAL = 1 / 120;
   let room = 1;
   let roomType = 'combat';
+  let roomLayout = 'pillars';
   let roomCleared = false;
   let exitOpen = false;
   let exitSide = 'top';
@@ -109,11 +133,10 @@
   let dashboardPausedGame = false;
   let layoutMode = false;
   let layoutDrag = null;
-  const LAYOUT_STORAGE_KEY = 'neonEmberButtonLayoutV2';
+  const LAYOUT_STORAGE_KEY = 'neonEmberButtonLayoutV3';
   const DEFAULT_BUTTON_LAYOUT = {
     joystick: { x: 0.12, y: 0.8 }, fire: { x: 0.88, y: 0.8 }, dash: { x: 0.74, y: 0.87 }, switch: { x: 0.62, y: 0.88 },
-    dashboard: { x: 0.94, y: 0.13, custom: false }, sound: { x: 0.94, y: 0.22, custom: false },
-    pause: { x: 0.94, y: 0.31, custom: false }, layout: { x: 0.94, y: 0.4, custom: false }, update: { x: 0.94, y: 0.49, custom: false }
+    menu: { x: 0.94, y: 0.1, custom: false }
   };
   let buttonLayout = loadButtonLayout();
 
@@ -204,6 +227,7 @@
     canvas.width = Math.max(1, Math.round(rect.width * ratio));
     canvas.height = Math.max(1, Math.round(rect.height * ratio));
     ctx.imageSmoothingEnabled = false;
+    applyButtonLayout();
   }
 
   function updateCamera() {
@@ -275,6 +299,10 @@
 
   function resetGame() {
     seed = Math.floor(Math.random() * 999999);
+    chapter = 1;
+    pendingChapterAdvance = false;
+    ROOMS = ROOM_CHAPTERS[0];
+    buildMap();
     room = 1;
     wave = 1;
     kills = 0;
@@ -313,6 +341,7 @@
   function startRoom() {
     const theme = ROOMS[room - 1];
     roomType = theme.type;
+    roomLayout = roomType === 'boss' ? 'fortress' : ROOM_LAYOUTS[Math.floor(hash(room, chapter) * ROOM_LAYOUTS.length)].id;
     roomCleared = false;
     exitOpen = false;
     interactionUsed = false;
@@ -343,7 +372,7 @@
     if (COMBAT_ROOM_TYPES.has(roomType)) spawnWave();
     showBanner();
     if (roomEvent) setTimeout(() => toast(`随机事件 · ${roomEvent.name}`), 2700);
-    addLog(`进入${theme.label}「${theme.name}」`);
+    addLog(`进入${theme.label}「${theme.name}」 · ${ROOM_LAYOUTS.find((layout) => layout.id === roomLayout)?.label || '随机布局'}`);
     if (roomType === 'boss') sound('boss');
     if (roomType === 'treasure') toast('靠近古老宝箱，获取强化');
     if (roomType === 'rest') toast('靠近篝火，恢复生命并获取强化');
@@ -352,9 +381,26 @@
     updateUI();
   }
 
+  function getRoomLayoutCandidates() {
+    const point = (x, y, r = 34) => ({ x, y, r });
+    if (roomLayout === 'pillars') return [point(285, 155), point(675, 155), point(285, 315), point(675, 315), point(285, 475), point(675, 475)];
+    if (roomLayout === 'cross') return [point(175, 300, 38), point(305, 300, 38), point(405, 300, 34), point(555, 300, 34), point(655, 300, 38), point(785, 300, 38), point(480, 135, 34), point(480, 220, 34), point(480, 385, 34), point(480, 470, 34)];
+    if (roomLayout === 'ring') return Array.from({ length: 8 }, (_, i) => point(480 + Math.cos(i * Math.PI / 4) * 225, 300 + Math.sin(i * Math.PI / 4) * 185, 32));
+    if (roomLayout === 'lanes') return [point(190, 175, 38), point(350, 175, 38), point(610, 175, 38), point(770, 175, 38), point(190, 425, 38), point(350, 425, 38), point(610, 425, 38), point(770, 425, 38), point(480, 300, 30)];
+    if (roomLayout === 'islands') return [point(180, 160, 44), point(780, 160, 44), point(180, 455, 44), point(780, 455, 44), point(480, 220, 38), point(330, 330, 28), point(630, 330, 28)];
+    if (roomLayout === 'maze') return [point(220, 150, 36), point(220, 270, 36), point(220, 390, 36), point(420, 210, 36), point(420, 330, 36), point(420, 450, 36), point(650, 150, 36), point(650, 270, 36), point(650, 390, 36)];
+    if (roomLayout === 'fortress') {
+      const horizontal = exitSide === 'left' || exitSide === 'right';
+      const base = horizontal ? [point(300, 170, 38), point(300, 430, 38), point(660, 170, 38), point(660, 430, 38), point(480, 300, 42)]
+        : [point(220, 250, 38), point(740, 250, 38), point(220, 390, 38), point(740, 390, 38), point(480, 320, 42)];
+      return base;
+    }
+    return [point(250, 220, 30), point(710, 380, 30)];
+  }
+
   function generateArena() {
     const theme = ROOMS[room - 1];
-    const rng = seededRandom(seed + room * 7919);
+    const rng = seededRandom(seed + room * 7919 + chapter * 104729);
     obstacles = [];
     props = [];
     clouds = [];
@@ -365,17 +411,29 @@
         floorTiles.push({ x, y, value: rng(), crack: rng() > 0.93 });
       }
     }
-    const obstacleCount = roomType === 'boss' ? 3 : roomType === 'treasure' || roomType === 'rest' || roomType === 'shop' ? 3 : 4 + Math.floor(rng() * 2) + (roomEvent?.id === 'clutter' ? 3 : 0);
+    const candidates = getRoomLayoutCandidates();
+    const obstacleCount = (roomType === 'treasure' || roomType === 'rest' || roomType === 'shop' ? 3 : candidates.length) + (roomEvent?.id === 'clutter' ? 2 : 0);
+    for (const candidate of candidates) {
+      if (obstacles.length >= obstacleCount) break;
+      const r = candidate.r + (rng() - 0.5) * 5;
+      const x = candidate.x + (rng() - 0.5) * 10;
+      const y = candidate.y + (rng() - 0.5) * 10;
+      if (Math.hypot(x - W / 2, y - H / 2) < 145) continue;
+      if (COMBAT_ROOM_TYPES.has(roomType) && Math.hypot(x - exitPos.x, y - exitPos.y) < 100) continue;
+      if ((roomType === 'treasure' || roomType === 'rest' || roomType === 'shop') && Math.hypot(x - W / 2, y - 185) < 100) continue;
+      if (obstacles.some((o) => Math.hypot(o.x - x, o.y - y) < o.r + r + 26)) continue;
+      obstacles.push({ x, y, r, variant: Math.floor(rng() * 3) });
+    }
     let attempts = 0;
     while (obstacles.length < obstacleCount && attempts < 100) {
       attempts++;
-      const r = random(27, 43);
+      const r = random(27, 40);
       const x = random(100, W - 100);
       const y = random(90, H - 90);
-      if (Math.hypot(x - W / 2, y - H / 2) < 155) continue;
-      if (COMBAT_ROOM_TYPES.has(roomType) && Math.hypot(x - exitPos.x, y - exitPos.y) < 105) continue;
-      if ((roomType === 'treasure' || roomType === 'rest' || roomType === 'shop') && Math.hypot(x - W / 2, y - 185) < 105) continue;
-      if (obstacles.some((o) => Math.hypot(o.x - x, o.y - y) < o.r + r + 55)) continue;
+      if (Math.hypot(x - W / 2, y - H / 2) < 145) continue;
+      if (COMBAT_ROOM_TYPES.has(roomType) && Math.hypot(x - exitPos.x, y - exitPos.y) < 100) continue;
+      if ((roomType === 'treasure' || roomType === 'rest' || roomType === 'shop') && Math.hypot(x - W / 2, y - 185) < 100) continue;
+      if (obstacles.some((o) => Math.hypot(o.x - x, o.y - y) < o.r + r + 42)) continue;
       obstacles.push({ x, y, r, variant: Math.floor(rng() * 3) });
     }
     for (let i = 0; i < 35; i++) {
@@ -404,7 +462,7 @@
   }
 
   function makeEnemy(type, x, y) {
-    const hpScale = 1 + (room - 1) * 0.14;
+    const hpScale = 1 + (room - 1) * 0.14 + (chapter - 1) * 0.38;
     const definitions = {
       slime: { r: 17, hp: 38, speed: 83, damage: 10, color: '#80d45e' },
       bat: { r: 14, hp: 29, speed: 135, damage: 8, color: '#b38aff' },
@@ -858,9 +916,11 @@
     if (Math.random() < (room === 1 ? 0.2 : 0.09)) {
       drops.push({ type: 'heal', x: enemy.x + 12, y: enemy.y, vx: random(-40, 40), vy: random(-40, 40), value: 12, life: 14, phase: random(0, TAU) });
     }
-    if (player.lifesteal > 0 && Math.random() < player.lifesteal && player.hp < player.maxHp) {
-      player.hp = Math.min(player.maxHp, player.hp + 3);
-      addDamageText(player.x, player.y - 25, '+3', '#8ee6a5');
+    if (player.lifesteal > 0 && player.hp < player.maxHp) {
+      const healed = Math.min(Math.round(player.lifesteal), player.maxHp - player.hp);
+      player.hp += healed;
+      addDamageText(player.x, player.y - 25, `+${healed}`, '#8ee6a5');
+      addParticle(player.x, player.y - 10, '#8ee6a5', 0.3, 3, 0, -25);
     }
     if (player.explosive > 0) explode(enemy.x, enemy.y, 70 + player.explosive * 22, player.damage * 0.45 * player.explosive, 'player');
     if (roomEvent?.id === 'volatile' && enemy.type !== 'boss' && explosionDepth < 3) explode(enemy.x, enemy.y, 72, 14, 'volatile');
@@ -914,9 +974,9 @@
   }
 
   function hurtPlayer(amount) {
-    if (player.invuln > 0 || state !== 'playing') return;
+    if (!Number.isFinite(amount) || player.invuln > 0 || state !== 'playing') return;
     const damage = Math.max(1, Math.round(amount - player.armor));
-    player.hp = Math.max(0, player.hp - damage);
+    player.hp = clamp(player.hp - damage, 0, player.maxHp);
     player.invuln = 0.72;
     damageFlash = 0.65;
     screenShake = 10;
@@ -930,16 +990,17 @@
     for (let i = drops.length - 1; i >= 0; i--) {
       const drop = drops[i];
       drop.life -= dt;
+      drop.pickupDelay = Math.max(0, (drop.pickupDelay || 0) - dt);
       drop.phase += dt * 4;
       drop.vx *= Math.pow(0.08, dt);
       drop.vy *= Math.pow(0.08, dt);
       const d = distance(drop, player);
-      if (d < player.magnet) {
+      if (drop.pickupDelay <= 0 && d < player.magnet) {
         const pull = (1 - d / player.magnet) * 650 + 100;
         drop.x += (player.x - drop.x) / d * pull * dt;
         drop.y += (player.y - drop.y) / d * pull * dt;
       }
-      if (d < 24) {
+      if (drop.pickupDelay <= 0 && d < 24) {
         if (drop.type === 'coin') {
           coins += drop.value;
           score += drop.value * 15;
@@ -974,6 +1035,7 @@
     } else {
       slot = player.currentWeapon;
       replaced = true;
+      dropWeapon(player.x + Math.cos(player.angle + Math.PI / 2) * 58, player.y + Math.sin(player.angle + Math.PI / 2) * 58, player.weapons[slot]);
       player.weapons[slot] = weaponId;
     }
     player.currentWeapon = slot;
@@ -985,7 +1047,7 @@
   }
 
   function dropWeapon(x, y, weaponId = choice(['scatter', 'smg', 'rail', 'sword'])) {
-    drops.push({ type: 'weapon', weaponId, x, y, vx: random(-45, 45), vy: random(-45, 45), life: 22, phase: random(0, TAU) });
+    drops.push({ type: 'weapon', weaponId, x: clamp(x, 35, W - 35), y: clamp(y, 35, H - 35), vx: random(-150, 150), vy: random(-150, 150), pickupDelay: 1.1, life: 22, phase: random(0, TAU) });
   }
 
   function addParticle(x, y, color, life = 0.4, size = 3, vx = 0, vy = 0) {
@@ -1102,7 +1164,7 @@
     if (roomCleared) return;
     roomCleared = true;
     if (roomType === 'boss') {
-      endRun(true);
+      completeChapter();
       return;
     }
     exitOpen = true;
@@ -1145,6 +1207,22 @@
       openExit();
       toast(roomType === 'rest' ? '篝火已熄灭 · 传送门开启' : '宝箱已打开 · 传送门开启');
     }
+  }
+
+  function completeChapter() {
+    score += 1200 * chapter;
+    sound('clear');
+    if (chapter >= ROOM_CHAPTERS.length) {
+      endRun(true);
+      return;
+    }
+    pendingChapterAdvance = true;
+    state = 'upgrade';
+    mouse.down = false;
+    touch.firing = false;
+    $('gameStatus').textContent = '章节核心已击破 · 选择突破奖励';
+    showUpgrades();
+    addLog(`第 ${chapter} 章节完成，准备更换遗迹地图`);
   }
 
   function finishRoom() {
@@ -1252,6 +1330,9 @@
       button.addEventListener('click', () => selectUpgrade(index));
       container.appendChild(button);
     });
+    $('upgradeTitle').textContent = pendingChapterAdvance ? '章节核心已击破' : '余烬回应了你';
+    $('upgradeSubtitle').textContent = pendingChapterAdvance ? '选择一项突破奖励，随后进入全新的遗迹章节。' : '选择一项强化，继续向遗迹深处前进。';
+    document.querySelector('#upgradeScreen .eyebrow').textContent = pendingChapterAdvance ? 'CHAPTER CLEARED' : 'ROOM CLEARED';
     $('upgradeScreen').classList.remove('hidden');
     updateUI();
   }
@@ -1265,7 +1346,16 @@
     score += 150;
     state = 'playing';
     $('upgradeScreen').classList.add('hidden');
-    room++;
+    if (pendingChapterAdvance) {
+      chapter++;
+      ROOMS = ROOM_CHAPTERS[chapter - 1];
+      room = 1;
+      pendingChapterAdvance = false;
+      buildMap();
+      addLog(`进入第 ${chapter} 章节 · 地图已更换`);
+    } else {
+      room++;
+    }
     sound('upgrade');
     toast(`已安装「${upgrade.name}」`);
     addLog(`获得强化：${upgrade.name}`);
@@ -1283,19 +1373,32 @@
     }
     $('endEyebrow').textContent = victory ? 'EXPEDITION COMPLETE' : 'SIGNAL LOST';
     $('endTitle').textContent = victory ? '遗迹已征服' : '余烬尚未熄灭';
-    $('endSubtitle').textContent = victory ? '你让熄灭的余烬再次燃烧。' : `你抵达了深度 ${String(room).padStart(2, '0')}，下一次会走得更远。`;
+    $('endSubtitle').textContent = victory ? '你让熄灭的余烬再次燃烧。' : `你抵达了第 ${chapter} 章节 · 深度 ${String(room).padStart(2, '0')}，下一次会走得更远。`;
     $('endEmblem').textContent = victory ? '✦' : '◇';
     $('endEmblem').style.color = victory ? '#b8f36b' : '#ff6377';
     $('finalScore').textContent = score;
     $('finalKills').textContent = kills;
-    $('finalRoom').textContent = `${room} / ${ROOMS.length}`;
+    $('finalRoom').textContent = `${chapter} · ${room}`;
     $('endScreen').classList.remove('hidden');
     $('gameStatus').textContent = victory ? '冒险完成 · 核心已净化' : '连接中断 · 等待再次接入';
     addLog(victory ? '棱镜核心已净化' : '冒险者信号消失');
     sound(victory ? 'clear' : 'hurt');
   }
 
+  function toggleFloatMenu() {
+    const expanded = $('floatingActions').classList.toggle('expanded');
+    $('floatMenuBtn').setAttribute('aria-expanded', String(expanded));
+    $('floatMenuBtn').setAttribute('aria-label', expanded ? '收起游戏功能' : '展开游戏功能');
+  }
+
+  function collapseFloatMenu() {
+    $('floatingActions').classList.remove('expanded');
+    $('floatMenuBtn').setAttribute('aria-expanded', 'false');
+    $('floatMenuBtn').setAttribute('aria-label', '展开游戏功能');
+  }
+
   function openDashboard() {
+    collapseFloatMenu();
     dashboardPausedGame = state === 'playing';
     if (dashboardPausedGame) togglePause();
     $('dashboardDrawer').classList.remove('hidden');
@@ -1315,6 +1418,7 @@
   }
 
   function togglePause() {
+    collapseFloatMenu();
     if (state === 'playing') {
       state = 'paused';
       mouse.down = false;
@@ -1330,6 +1434,7 @@
 
   function startGame() {
     initAudio();
+    collapseFloatMenu();
     document.querySelector('.app').classList.remove('menu-mode');
     if (layoutMode) closeLayoutEditor();
     if (!$('dashboardDrawer').classList.contains('hidden')) {
@@ -1346,12 +1451,13 @@
     $('stageFrame').classList.add('playing');
     state = 'playing';
     resetGame();
+    requestAnimationFrame(applyButtonLayout);
     $('gameStatus').textContent = '战斗进行中 · 保持移动';
   }
 
   function showBanner() {
     const token = ++bannerToken;
-    $('bannerDepth').textContent = String(room).padStart(2, '0');
+    $('bannerDepth').textContent = `${chapter}-${String(room).padStart(2, '0')}`;
     $('bannerName').textContent = ROOMS[room - 1].name;
     const banner = $('roomBanner');
     banner.classList.remove('hidden');
@@ -1411,7 +1517,7 @@
     $('modifierDesc').textContent = roomEvent?.desc || theme.desc;
     document.querySelector('.modifier-core').style.color = roomEvent?.color || theme.accent;
     $('depthProgress').style.width = `${room / ROOMS.length * 100}%`;
-    $('depthText').textContent = `${room} / ${ROOMS.length} 房间`;
+    $('depthText').textContent = `${chapter} · ${room} / ${ROOMS.length}`;
     $('enemyCount').textContent = enemies.length + spawnQueue.length;
     $('enemyTotal').textContent = enemyTotal;
     $('objectiveText').textContent = exitOpen ? '前往房间内的发光传送门'
@@ -2609,6 +2715,7 @@
 
   canvas.addEventListener('pointermove', updatePointer);
   canvas.addEventListener('pointerdown', (event) => {
+    collapseFloatMenu();
     if (event.button !== 0 || state !== 'playing') return;
     updatePointer(event);
     mouse.down = true;
@@ -2630,6 +2737,10 @@
     if (key === 'q' && !event.repeat) switchWeapon();
     if ((key === 'escape' || key === 'p') && !event.repeat && !$('guideModal').classList.contains('hidden')) {
       closeGuide();
+      return;
+    }
+    if (key === 'escape' && !event.repeat && $('floatingActions').classList.contains('expanded')) {
+      collapseFloatMenu();
       return;
     }
     if (key === 'escape' && !event.repeat && state === 'shop') {
@@ -2718,6 +2829,7 @@
   $('updateBtn').addEventListener('click', () => window.VaultAndroid?.checkForUpdate());
   $('floatUpdateBtn').addEventListener('click', () => window.VaultAndroid?.checkForUpdate());
   $('floatDashboardBtn').addEventListener('click', openDashboard);
+  $('floatMenuBtn').addEventListener('click', toggleFloatMenu);
   $('floatPauseBtn').addEventListener('click', togglePause);
   $('floatLayoutBtn').addEventListener('click', openLayoutEditor);
   $('pauseLayoutBtn').addEventListener('click', openLayoutEditor);
@@ -2767,6 +2879,11 @@
       element.style.right = 'auto';
       element.style.bottom = 'auto';
     });
+    const menuRect = $('floatMenuBtn').getBoundingClientRect();
+    if (menuRect.width > 0) {
+      $('floatActionGroup').style.right = `${Math.max(8, rect.right - menuRect.right)}px`;
+      $('floatActionGroup').style.top = `${Math.max(8, menuRect.bottom - rect.top + 8)}px`;
+    }
   }
 
   function saveButtonLayout() {
@@ -2775,6 +2892,7 @@
 
   function openLayoutEditor() {
     if (layoutMode) return;
+    collapseFloatMenu();
     if (state === 'playing') togglePause();
     layoutMode = true;
     $('pauseScreen').classList.add('hidden');
