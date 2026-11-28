@@ -11,7 +11,7 @@
   <div class="ambient ambient-one"></div>
   <div class="ambient ambient-two"></div>
 
-  <div class="app">
+  <div class="app menu-mode">
     <header class="topbar">
       <a class="brand" href="#" aria-label="霓虹余烬首页">
         <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
@@ -131,6 +131,7 @@
                 <h2>冒险暂停</h2>
                 <p>休息一下，余烬会等你回来。</p>
                 <button class="primary-button" id="resumeBtn">继续冒险</button>
+                <button class="text-button" id="pauseLayoutBtn">自定义按钮布局</button>
                 <button class="text-button" id="restartBtn">重新开始本局</button>
               </div>
             </div>
@@ -150,9 +151,34 @@
             <div class="room-banner hidden" id="roomBanner"><small>DEPTH 0<span id="bannerDepth">1</span></small><strong id="bannerName">余烬前哨</strong><span></span></div>
 
             <div class="touch-controls" id="touchControls">
-              <div class="joystick" id="joystick"><span id="joystickKnob"></span></div>
-              <button class="touch-dash" id="touchDash" aria-label="闪避">↯</button>
-              <button class="touch-fire" id="touchFire" aria-label="射击"><span>◎</span></button>
+              <div class="joystick" id="joystick" data-layout-key="joystick" data-label="移动摇杆"><span id="joystickKnob"></span></div>
+              <button class="touch-dash" id="touchDash" data-layout-key="dash" data-label="闪避" aria-label="闪避">↯</button>
+              <button class="touch-fire" id="touchFire" data-layout-key="fire" data-label="射击" aria-label="射击"><span>◎</span></button>
+            </div>
+
+            <div class="floating-actions" id="floatingActions" aria-label="游戏功能">
+              <button class="float-action hidden" id="floatUpdateBtn" data-layout-key="update" data-label="更新" aria-label="检查游戏更新">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M6.1 8a7 7 0 0 1 11.6-2L20 8M4 16l2.3 2A7 7 0 0 0 18 16"/></svg>
+              </button>
+              <button class="float-action" id="floatDashboardBtn" data-layout-key="dashboard" data-label="详情" aria-label="打开冒险详情">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/></svg>
+              </button>
+              <button class="float-action" id="floatSoundBtn" data-layout-key="sound" data-label="音效" aria-label="关闭音效">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4V5Z"/><path class="sound-waves" d="M15 9a4 4 0 0 1 0 6m3-9a8 8 0 0 1 0 12"/></svg>
+              </button>
+              <button class="float-action" id="floatPauseBtn" data-layout-key="pause" data-label="暂停" aria-label="暂停游戏">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M16 5v14"/></svg>
+              </button>
+              <button class="float-action" id="floatLayoutBtn" data-layout-key="layout" data-label="布局" aria-label="自定义按钮布局">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 17h16"/><circle cx="9" cy="7" r="2"/><circle cx="15" cy="17" r="2"/></svg>
+              </button>
+            </div>
+
+            <div class="layout-screen hidden" id="layoutScreen">
+              <div class="layout-card">
+                <div><h2>按钮布局</h2><p>拖动按钮到舒适的位置，松手自动保存。</p></div>
+                <div class="layout-actions"><button class="text-button" id="resetLayoutBtn">恢复默认</button><button class="primary-button" id="doneLayoutBtn">完成</button></div>
+              </div>
             </div>
           </div>
 
@@ -212,7 +238,7 @@
         <div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd><h3>移动与探索</h3><p>方向键同样可用。清房后进入发光传送门，靠近宝箱与营地自动交互。</p></div>
         <div><kbd>鼠标左键</kbd><h3>瞄准与射击</h3><p>按住鼠标持续开火，也可按 J 射击。手机端自动瞄准最近敌人。</p></div>
         <div><kbd>SPACE</kbd><h3>相位闪避</h3><p>冲刺期间无敌，可穿过子弹。冷却 2.4 秒。</p></div>
-        <div><kbd>ESC</kbd><h3>暂停与详情</h3><p>随时暂停。右上角可打开属性、地图与冒险记录。</p></div>
+        <div><kbd>ESC</kbd><h3>暂停与布局</h3><p>暂停后可自定义按钮位置；手机端拖动摇杆、射击和闪避按钮即可保存。</p></div>
       </div>
       <div class="guide-tip"><span>✦</span><p><strong>游侠建议</strong> 不要贪刀。利用闪避穿过弹幕，优先处理远程敌人。</p></div>
       <button class="primary-button" id="gotItBtn">明白了，开始冒险</button>
