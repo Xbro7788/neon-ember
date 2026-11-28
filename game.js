@@ -84,7 +84,8 @@
     { id: 'projectileBonus', name: '散射模块', icon: '⋔', desc: '所有远程武器额外发射一枚弹丸。', rarity: '史诗', color: '#a99aff', weight: 5, max: 3, apply: (p) => p.projectileBonus++ },
     { id: 'meleeRadius', name: '相位延展', icon: '◒', desc: '近战攻击范围提升 22%，斩击覆盖更大扇形。', rarity: '稀有', color: '#ffb36b', weight: 7, max: 4, apply: (p) => p.meleeRadius *= 1.22 },
     { id: 'meleeEcho', name: '近战回响', icon: '↯', desc: '近战击败敌人后，立即缩短 0.7 秒闪避冷却。', rarity: '史诗', color: '#65e3b1', weight: 5, max: 3, apply: (p) => p.meleeEcho += 0.7 },
-    { id: 'switchBoost', name: '双持协调', icon: 'Ⅱ', desc: '切换武器后 1.5 秒内，攻击速度提升 25%。', rarity: '稀有', color: '#ffc36b', weight: 7, max: 3, apply: (p) => p.switchBoost += 0.25 }
+    { id: 'switchBoost', name: '双持协调', icon: 'Ⅱ', desc: '切换武器后 1.5 秒内，攻击速度提升 25%。', rarity: '稀有', color: '#ffc36b', weight: 7, max: 3, apply: (p) => p.switchBoost += 0.25 },
+    { id: 'bulletClear', name: '弹幕净化', icon: '◌', desc: '近战时净化周围未被反弹的敌人弹幕。', rarity: '史诗', color: '#58e1d2', weight: 5, max: 2, apply: () => {} }
   ];
 
   const WEAPONS = {
@@ -93,7 +94,7 @@
     smg: { name: '蜂刺机枪', short: '蜂刺', icon: '≋', type: 'ranged', damage: 9, rate: 9, pellets: 1, spread: 0.075, speed: 720, pierce: 0, color: '#65e3b1' },
     rail: { name: '磁轨狙击枪', short: '磁轨', icon: '⌖', type: 'ranged', damage: 58, rate: 1.05, pellets: 1, spread: 0, speed: 1180, pierce: 3, color: '#a99aff' },
     revolver: { name: '余烬左轮', short: '左轮', icon: '◉', type: 'ranged', damage: 34, rate: 2.1, pellets: 1, spread: 0.01, speed: 880, pierce: 1, critBonus: 0.15, color: '#ffd36b' },
-    crossbow: { name: '穿云弩', short: '弩', icon: '➶', type: 'ranged', damage: 38, rate: 1.7, pellets: 1, spread: 0, speed: 940, pierce: 2, color: '#65e3b1' },
+    crossbow: { name: '穿云弩', short: '弩', icon: '➶', type: 'ranged', damage: 38, rate: 1.7, pellets: 1, spread: 0, speed: 940, pierce: 2, charge: 0.72, color: '#65e3b1' },
     grenade: { name: '榴弹发射器', short: '榴弹', icon: '✹', type: 'ranged', damage: 26, rate: 1.25, pellets: 1, spread: 0.02, speed: 520, pierce: 0, explosive: 72, color: '#ff9466' },
     laser: { name: '棱镜激光枪', short: '激光', icon: '━', type: 'ranged', damage: 24, rate: 3.2, pellets: 1, spread: 0, speed: 1500, pierce: 4, color: '#58e1d2' },
     sword: { name: '相位刃', short: '相位刃', icon: '†', type: 'melee', damage: 44, rate: 1.8, range: 104, color: '#58e1d2' }
@@ -191,6 +192,7 @@
       meleeTimer: 0, meleeAngle: 0, weaponMastery: 1, projectileBonus: 0,
       meleeRadius: 104, meleeEcho: 0, switchBoost: 0, stepTimer: 0,
       moveX: 0, moveY: 0, landingTimer: 0, switchPose: 0,
+      chargeTimer: 0, charging: false,
       moving: false, hitFlash: 0
     };
   }
@@ -583,7 +585,7 @@
       assassin: { r: 16, hp: 46, speed: 88, damage: 11, color: '#ff7aa8' },
       turret: { r: 20, hp: 72, speed: 0, damage: 10, color: '#ffc36b' },
       orbiter: { r: 18, hp: 64, speed: 92, damage: 9, color: '#58e1d2' },
-      boss: { r: 47, hp: 980, speed: 48, damage: 24, color: '#ff6e9d' }
+      boss: { r: 50, hp: 1680, speed: 58, damage: 28, color: '#ff6e9d' }
     };
     const def = definitions[type];
     const elite = roomType === 'elite' || (roomEvent?.id === 'veteran' && Math.random() < 0.38);
@@ -596,7 +598,8 @@
       chargeX: 0, chargeY: 0, hitFlash: 0, spawnTime: 0.55, muzzle: 0,
       phase: 0, summonTimer: 6, dead: false,
       specialTimer: random(1.2, 3.2), state: 'idle', stateTimer: 0,
-      targetX: x, targetY: y, orbitDirection: Math.random() < 0.5 ? 1 : -1
+      targetX: x, targetY: y, orbitDirection: Math.random() < 0.5 ? 1 : -1,
+      attackIndex: 0
     };
   }
 
@@ -745,9 +748,24 @@
     }
 
     const firing = mouse.down || touch.firing || keys.has('j');
-    if (firing && player.fireTimer <= 0) {
-      shoot();
-      player.fireTimer = 1 / getWeaponStats().rate;
+    const activeWeapon = getCurrentWeapon();
+    if (activeWeapon.charge) {
+      if (firing && player.fireTimer <= 0) {
+        player.charging = true;
+        player.chargeTimer = Math.min(activeWeapon.charge, player.chargeTimer + dt);
+      } else if (!firing && player.charging) {
+        releaseCrossbow();
+      } else if (player.fireTimer > 0) {
+        player.charging = false;
+        player.chargeTimer = 0;
+      }
+    } else {
+      player.charging = false;
+      player.chargeTimer = 0;
+      if (firing && player.fireTimer <= 0) {
+        shoot();
+        player.fireTimer = 1 / getWeaponStats().rate;
+      }
     }
   }
 
@@ -778,6 +796,8 @@
     player.switchPose = 0.28;
     player.fireTimer = Math.min(player.fireTimer, 0.12);
     player.muzzle = 0;
+    player.charging = false;
+    player.chargeTimer = 0;
     sound('pickup');
     toast(`切换 · ${getCurrentWeapon().name}`);
     updateUI();
@@ -812,6 +832,34 @@
     sound('shoot');
   }
 
+  function releaseCrossbow() {
+    const stats = getWeaponStats();
+    const ratio = clamp(player.chargeTimer / stats.charge, 0.15, 1);
+    const critical = Math.random() < player.crit + (roomEvent?.id === 'lucky' ? 0.15 : 0);
+    const speed = stats.speed * (0.75 + ratio * 0.35);
+    bullets.push({
+      x: player.x + Math.cos(player.angle) * 52,
+      y: player.y + Math.sin(player.angle) * 52,
+      px: player.x, py: player.y,
+      vx: Math.cos(player.angle) * speed, vy: Math.sin(player.angle) * speed,
+      r: critical ? 4 : 3, damage: stats.damage * (0.45 + ratio * 0.95) * (critical ? 2 : 1),
+      life: 1.35, pierce: stats.pierce + Math.floor(ratio * 2), critical, hitIds: new Set(), color: stats.color
+    });
+    player.charging = false;
+    player.chargeTimer = 0;
+    player.fireTimer = 1 / stats.rate;
+    player.muzzle = 0.08;
+    burst(player.x + Math.cos(player.angle) * 45, player.y + Math.sin(player.angle) * 45, '#65e3b1', 8 + Math.floor(ratio * 8), 80);
+    sound('shoot');
+  }
+
+  function handleFireRelease() {
+    if (state === 'playing' && getCurrentWeapon().charge && player.fireTimer <= 0) {
+      if (!player.charging) player.chargeTimer = 0;
+      releaseCrossbow();
+    }
+  }
+
   function meleeAttack(stats) {
     player.meleeTimer = 0.24;
     player.meleeAngle = player.angle;
@@ -826,11 +874,28 @@
       }
     }
     const clearRadius = radius + 38 + (upgradeLevels.meleeRadius || 0) * 8;
-    enemyBullets = enemyBullets.filter((bullet) => {
-      if (distance(player, bullet) > clearRadius) return true;
-      addParticle(bullet.x, bullet.y, '#58e1d2', 0.22, 3, random(-30, 30), random(-30, 30));
-      return false;
-    });
+    const remainingBullets = [];
+    for (const bullet of enemyBullets) {
+      const d = distance(player, bullet);
+      if (d > clearRadius) { remainingBullets.push(bullet); continue; }
+      const bulletAngle = Math.atan2(bullet.y - player.y, bullet.x - player.x);
+      if (Math.abs(angleDifference(bulletAngle, player.angle)) < 1.22) {
+        const speed = Math.max(380, Math.hypot(bullet.vx, bullet.vy) * 1.45);
+        const reflectedAngle = player.angle + random(-0.08, 0.08);
+        bullets.push({
+          x: bullet.x, y: bullet.y, px: bullet.x, py: bullet.y,
+          vx: Math.cos(reflectedAngle) * speed, vy: Math.sin(reflectedAngle) * speed,
+          r: 4, damage: Math.max(12, stats.damage * 0.5), life: 1.4, pierce: 1,
+          critical: false, hitIds: new Set(), color: '#58e1d2', reflected: true
+        });
+        addParticle(bullet.x, bullet.y, '#58e1d2', 0.28, 4, random(-35, 35), random(-35, 35));
+      } else if (upgradeLevels.bulletClear) {
+        addParticle(bullet.x, bullet.y, '#b8f36b', 0.22, 3, random(-25, 25), random(-25, 25));
+      } else {
+        remainingBullets.push(bullet);
+      }
+    }
+    enemyBullets = remainingBullets;
     for (const prop of props) {
       if (!prop.dead && distance(player, prop) < radius + prop.r) damageProp(prop, stats.damage, false);
     }
@@ -1006,30 +1071,72 @@
           enemy.attackTimer = random(1.35, 1.8);
         }
       } else if (enemy.type === 'boss') {
-        const direction = d > 240 ? 1 : d < 170 ? -0.5 : 0;
-        enemy.x += dx / d * enemy.speed * direction * dt;
-        enemy.y += dy / d * enemy.speed * direction * dt;
-        if (enemy.attackTimer <= 0) {
-          const bulletCount = enemy.hp < enemy.maxHp * 0.5 ? 18 : 12;
-          const offset = enemy.phase * 0.5;
-          for (let i = 0; i < bulletCount; i++) {
-            fireEnemyBullet(enemy, offset + i / bulletCount * TAU, 175, 11);
+        const enraged = enemy.hp < enemy.maxHp * 0.5;
+        if (enemy.chargeState === 'windup') {
+          enemy.chargeTime -= dt;
+          if (enemy.chargeTime <= 0) {
+            enemy.chargeState = 'charge';
+            enemy.chargeTime = 0.55;
+            sound('boss');
           }
-          for (let i = 0; i < 3; i++) fireEnemyBullet(enemy, enemy.angle + (i - 1) * 0.18, 265, 13);
-          enemy.attackTimer = enemy.hp < enemy.maxHp * 0.5 ? 1.75 : 2.4;
-          screenShake = 5;
-          sound('boss');
+        } else if (enemy.chargeState === 'charge') {
+          enemy.chargeTime -= dt;
+          enemy.x += enemy.chargeX * (enraged ? 720 : 620) * dt;
+          enemy.y += enemy.chargeY * (enraged ? 720 : 620) * dt;
+          addParticle(enemy.x, enemy.y, '#ff6e9d', 0.24, 6, random(-35, 35), random(-35, 35));
+          if (enemy.chargeTime <= 0) {
+            enemy.chargeState = 'idle';
+            enemy.attackTimer = 0.8;
+          }
+        } else {
+          const direction = d > 250 ? 1 : d < 175 ? -0.5 : 0;
+          enemy.x += dx / d * enemy.speed * direction * dt;
+          enemy.y += dy / d * enemy.speed * direction * dt;
+          if (enemy.attackTimer <= 0) {
+            const pattern = enemy.attackIndex++ % 4;
+            if (pattern === 0) {
+              const count = enraged ? 20 : 14;
+              const offset = enemy.phase * 0.7;
+              for (let i = 0; i < count; i++) fireEnemyBullet(enemy, offset + i * TAU / count, enraged ? 205 : 180, 12);
+              for (let i = -1; i <= 1; i++) fireEnemyBullet(enemy, enemy.angle + i * 0.18, 300, 14);
+            } else if (pattern === 1) {
+              for (let i = -3; i <= 3; i++) fireEnemyBullet(enemy, enemy.angle + i * 0.14, 330, 15);
+              for (let i = 0; i < 6; i++) fireEnemyBullet(enemy, i * TAU / 6 + enemy.phase, 155, 9);
+            } else if (pattern === 2) {
+              for (let ring = 0; ring < 3; ring++) {
+                const count = 10 + ring * 2;
+                for (let i = 0; i < count; i++) fireEnemyBullet(enemy, i * TAU / count + enemy.phase * (ring % 2 ? -1 : 1) + ring * 0.2, 165 + ring * 22, 10);
+              }
+            } else {
+              const minionCount = enraged ? 3 : 2;
+              for (let i = 0; i < minionCount; i++) {
+                const angle = enemy.angle + (i - (minionCount - 1) / 2) * 0.8;
+                const minionType = chapter > 1 && i === 0 ? 'assassin' : 'bat';
+                const minion = makeEnemy(minionType, clamp(enemy.x + Math.cos(angle) * 85, 35, W - 35), clamp(enemy.y + Math.sin(angle) * 85, 35, H - 35));
+                enemies.push(minion);
+                enemyTotal++;
+                burst(minion.x, minion.y, '#c69aff', 12, 100);
+              }
+              for (let i = 0; i < 2; i++) hazards.push({ x: clamp(player.x + random(-120, 120), 70, W - 70), y: clamp(player.y + random(-120, 120), 70, H - 70), r: 58, timer: 1.2, max: 1.2, hit: false });
+              toast('守卫者释放了棱镜风暴');
+            }
+            enemy.attackTimer = enraged ? 1.45 : 1.95;
+            screenShake = Math.max(screenShake, 6);
+            sound('boss');
+            if (d < 390 && Math.random() < (enraged ? 0.55 : 0.35)) {
+              enemy.chargeState = 'windup';
+              enemy.chargeTime = enraged ? 0.7 : 0.9;
+              enemy.chargeX = dx / d;
+              enemy.chargeY = dy / d;
+            }
+          }
         }
         enemy.summonTimer -= dt;
-        if (enemy.summonTimer <= 0 && enemy.hp < enemy.maxHp * 0.7) {
-          for (let i = 0; i < 2; i++) {
-            const angle = enemy.angle + (i ? 1 : -1) * 0.8;
-            const minionType = chapter > 1 && Math.random() < 0.5 ? 'assassin' : 'bat';
-            enemies.push(makeEnemy(minionType, enemy.x + Math.cos(angle) * 80, enemy.y + Math.sin(angle) * 80));
-            enemyTotal++;
-          }
-          enemy.summonTimer = 7;
-          toast('守卫者召唤了裂隙伏兵');
+        if (enemy.summonTimer <= 0 && enemies.length < 26) {
+          const minion = makeEnemy(chapter > 1 ? 'assassin' : 'bat', clamp(enemy.x + random(-90, 90), 35, W - 35), clamp(enemy.y + random(-90, 90), 35, H - 35));
+          enemies.push(minion);
+          enemyTotal++;
+          enemy.summonTimer = enraged ? 6 : 9;
         }
       }
 
@@ -1279,6 +1386,8 @@
     player.switchTimer = 1.5;
     player.switchPose = 0.28;
     player.fireTimer = 0.1;
+    player.charging = false;
+    player.chargeTimer = 0;
     toast(`${replaced ? '已替换' : '拾取'} · ${weapon.name}`);
     addLog(`武器更新：${weapon.name}`);
     updateUI();
@@ -1396,13 +1505,15 @@
   }
 
   function updateHazards(dt) {
-    if (roomType !== 'trap' || spawnQueue.length) return;
-    hazardTimer -= dt;
-    if (hazardTimer <= 0 && hazards.length < 3) {
-      const angle = random(0, TAU);
-      const radius = random(90, 240);
-      hazards.push({ x: clamp(player.x + Math.cos(angle) * radius, 70, W - 70), y: clamp(player.y + Math.sin(angle) * radius, 70, H - 70), r: 64, timer: 1.25, max: 1.25, hit: false });
-      hazardTimer = random(3.3, 4.4);
+    if ((roomType !== 'trap' && roomType !== 'boss') || spawnQueue.length) return;
+    if (roomType === 'trap') {
+      hazardTimer -= dt;
+      if (hazardTimer <= 0 && hazards.length < 3) {
+        const angle = random(0, TAU);
+        const radius = random(90, 240);
+        hazards.push({ x: clamp(player.x + Math.cos(angle) * radius, 70, W - 70), y: clamp(player.y + Math.sin(angle) * radius, 70, H - 70), r: 64, timer: 1.25, max: 1.25, hit: false });
+        hazardTimer = random(3.3, 4.4);
+      }
     }
     for (let i = hazards.length - 1; i >= 0; i--) {
       const hazard = hazards[i];
@@ -1526,10 +1637,10 @@
     $('leaveSpecialBtn').disabled = false;
     $('leaveSpecialBtn').textContent = roomType === 'carnival' ? '返回集会' : '领取并离开';
     if (activeSpecial.type === 'lottery') {
-      body.innerHTML = `<div class="slot-machine"><div class="slot-reels"><div class="slot-reel">?</div><div class="slot-reel">?</div><div class="slot-reel">?</div></div><div class="machine-lights"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div><button class="primary-button" id="spinLotteryBtn">抽奖 · 10 余烬</button><div class="special-result" id="specialResult"></div>`;
+      body.innerHTML = `<div class="slot-machine" id="slotMachine"><div class="machine-marquee">SUPER LUCKY</div><div class="slot-reels"><div class="slot-reel">?</div><div class="slot-reel">?</div><div class="slot-reel">?</div></div><div class="machine-lights"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div><button class="primary-button" id="spinLotteryBtn">抽奖 · 10 余烬</button><div class="special-result" id="specialResult"></div>`;
       $('spinLotteryBtn').addEventListener('click', spinLottery);
     } else if (activeSpecial.type === 'wheel') {
-      body.innerHTML = `<div class="lucky-wheel" id="luckyWheel"><span>✦</span></div><button class="primary-button" id="spinWheelBtn">免费转动</button><div class="special-result" id="specialResult"></div>`;
+      body.innerHTML = `<div class="wheel-stage" id="wheelStage"><div class="wheel-pointer"></div><div class="lucky-wheel" id="luckyWheel">${['◆','✦','†','♥','≋','✹'].map((icon, index) => `<span class="wheel-segment" style="transform:rotate(${index * 60}deg)">${icon}</span>`).join('')}<div class="wheel-hub">✦</div></div></div><button class="primary-button" id="spinWheelBtn">免费转动</button><div class="special-result" id="specialResult"></div>`;
       $('spinWheelBtn').addEventListener('click', spinWheel);
     } else {
       const offers = [
@@ -1585,35 +1696,54 @@
     coins -= 10;
     activeSpecial.purchased = true;
     const token = ++specialSpinToken;
+    const reward = rollSpecialReward(false);
+    const icons = reward.kind === 'weapon' ? WEAPONS[reward.weaponId].icon : reward.kind === 'upgrade' ? reward.upgrade.icon : reward.kind === 'heal' ? '♥' : reward.kind === 'coins' ? '◆' : '†';
     const reels = [...document.querySelectorAll('.slot-reel')];
+    const machine = $('slotMachine');
+    machine.classList.add('spinning');
     reels.forEach((reel) => reel.classList.add('spinning'));
     $('spinLotteryBtn').disabled = true;
     $('leaveSpecialBtn').disabled = true;
     $('specialCoins').textContent = coins;
+    [420, 690, 960].forEach((delay, index) => {
+      setTimeout(() => {
+        if (token !== specialSpinToken || state !== 'special') return;
+        const reel = reels[index];
+        reel.classList.remove('spinning');
+        reel.classList.add('stop');
+        reel.textContent = index === 1 ? icons : reward.kind === 'coins' ? '◆' : index === 0 ? '✦' : '†';
+      }, delay);
+    });
     setTimeout(() => {
       if (token !== specialSpinToken || state !== 'special') return;
-      const reward = rollSpecialReward(false);
-      const icons = reward.kind === 'weapon' ? WEAPONS[reward.weaponId].icon : reward.kind === 'upgrade' ? reward.upgrade.icon : reward.kind === 'heal' ? '♥' : reward.kind === 'coins' ? '◆' : '†';
-      reels.forEach((reel, index) => { reel.classList.remove('spinning'); reel.textContent = index === 1 ? icons : reward.kind === 'coins' ? '◆' : '✦'; });
+      machine.classList.remove('spinning');
+      machine.classList.add('jackpot');
       applySpecialReward(reward);
       $('spinLotteryBtn').textContent = '已抽奖';
       $('leaveSpecialBtn').disabled = false;
-    }, 950);
+    }, 1080);
   }
 
   function spinWheel() {
     if (!activeSpecial || activeSpecial.result) return;
     activeSpecial.purchased = true;
     const token = ++specialSpinToken;
-    $('luckyWheel').style.transform = 'rotate(1440deg)';
+    const reward = rollSpecialReward(true);
+    const segment = Math.floor(Math.random() * 6);
+    const stage = $('wheelStage');
+    const wheel = $('luckyWheel');
+    stage.classList.add('spinning');
+    wheel.style.transform = `rotate(${1440 - segment * 60}deg)`;
     $('spinWheelBtn').disabled = true;
     $('leaveSpecialBtn').disabled = true;
     setTimeout(() => {
       if (token !== specialSpinToken || state !== 'special') return;
-      applySpecialReward(rollSpecialReward(true));
+      stage.classList.remove('spinning');
+      wheel.classList.add('landed');
+      applySpecialReward(reward);
       $('spinWheelBtn').textContent = '奖励已生成';
       $('leaveSpecialBtn').disabled = false;
-    }, 1300);
+    }, 1600);
   }
 
   function buyBlackOffer(index) {
@@ -1986,6 +2116,13 @@
     $('depthText').textContent = `${chapter} · ${room} / ${ROOMS.length}`;
     $('enemyCount').textContent = enemies.length + spawnQueue.length;
     $('enemyTotal').textContent = enemyTotal;
+    const boss = enemies.find((enemy) => enemy.type === 'boss' && !enemy.dead);
+    $('bossHealth').classList.toggle('hidden', !boss);
+    if (boss) {
+      $('bossHealthBar').style.width = `${clamp(boss.hp / boss.maxHp * 100, 0, 100)}%`;
+      $('bossName').textContent = ROOMS[room - 1].name;
+      $('bossPhase').textContent = boss.hp < boss.maxHp * 0.5 ? 'PHASE 2 · ENRAGED' : 'PHASE 1';
+    }
     $('objectiveText').textContent = exitOpen ? '前往房间内的发光传送门'
       : roomType === 'treasure' ? '靠近古老宝箱，获取随机强化'
       : SPECIAL_ROOM_TYPES.has(roomType) ? '靠近特殊设施，选择玩法或交易'
@@ -1997,6 +2134,13 @@
     $('dashMeter').classList.toggle('cooling', !dashReady);
     $('hudDashText').textContent = dashReady ? '闪避就绪' : `${player.dashCooldownLeft.toFixed(1)}s`;
     $('hudDash').classList.toggle('cooling', !dashReady);
+    const chargeWeapon = getCurrentWeapon().charge;
+    $('chargeMeter').classList.toggle('hidden', !chargeWeapon || !player.charging);
+    if (chargeWeapon) {
+      const chargeRatio = clamp(player.chargeTimer / chargeWeapon, 0, 1);
+      $('chargeBar').style.width = `${chargeRatio * 100}%`;
+      $('chargeText').textContent = `${Math.round(chargeRatio * 100)}%`;
+    }
     const weapon = getCurrentWeapon();
     const weaponStats = getWeaponStats();
     $('weaponName').textContent = weapon.name;
@@ -2540,24 +2684,51 @@
       ctx.fillRect(-18, -28, 36, 39);
       ctx.fillStyle = '#9a6843';
       ctx.fillRect(-18, -28, 10, 36);
+      ctx.fillStyle = '#2a201d';
+      ctx.fillRect(-12, -26, 5, 30);
+      ctx.fillRect(8, -26, 5, 30);
+      ctx.fillStyle = '#c99a62';
+      ctx.fillRect(-2, -18, 4, 4);
+      ctx.fillRect(-2, -7, 4, 4);
+      ctx.fillRect(-2, 4, 4, 4);
       ctx.fillStyle = '#d6b58f';
+      ctx.fillRect(-16, -43, 5, 9);
+      ctx.fillRect(12, -43, 5, 9);
       ctx.fillRect(-13, -48, 26, 21);
       ctx.fillStyle = '#1b2028';
       ctx.fillRect(-17, -57, 34, 12);
       ctx.fillRect(-10, -65, 20, 10);
       ctx.fillStyle = '#ffc36b';
       ctx.fillRect(-14, -54, 28, 4);
+      ctx.fillStyle = '#fff0b0';
+      ctx.fillRect(7, -55, 5, 5);
       ctx.fillStyle = '#2a201d';
+      ctx.fillRect(-10, -44, 7, 2);
+      ctx.fillRect(4, -44, 7, 2);
       ctx.fillRect(-7, -40, 4, 4);
       ctx.fillRect(5, -40, 4, 4);
       ctx.fillStyle = '#e7d3b5';
-      ctx.fillRect(-4, -31, 9, 3);
+      ctx.fillRect(-5, -32, 11, 4);
+      ctx.fillStyle = '#7a5540';
+      ctx.fillRect(-3, -30, 7, 2);
       const wave = Math.sin(elapsed * 4) * 4;
       ctx.fillStyle = '#5c4335';
       ctx.fillRect(17, -20, 10, 24);
       ctx.fillRect(20, -26 - wave, 8, 12);
       ctx.fillStyle = '#d6b58f';
       ctx.fillRect(21, -31 - wave, 7, 8);
+      ctx.fillStyle = '#5c4335';
+      ctx.fillRect(-28, -18, 9, 22);
+      ctx.fillStyle = '#d6b58f';
+      ctx.fillRect(-30, -3, 8, 7);
+      ctx.fillStyle = '#3c2b20';
+      ctx.fillRect(-42, -8, 4, 17);
+      ctx.fillRect(-34, -8, 4, 17);
+      ctx.fillRect(-43, -12, 14, 5);
+      ctx.fillStyle = '#ffc36b';
+      ctx.fillRect(-40, -7, 8, 11);
+      ctx.fillStyle = '#fff0b0';
+      ctx.fillRect(-38, -5, 4, 6);
       ctx.fillStyle = '#ffc36b';
       ctx.fillRect(-30, -3, 8, 8);
       ctx.restore();
@@ -2577,6 +2748,10 @@
       ctx.fillRect(x + 27, y - 7, 13, 20);
       ctx.fillStyle = '#fff0b0';
       ctx.fillRect(x + 31, y - 3, 5, 9);
+      ctx.fillStyle = '#ffc36b';
+      ctx.fillRect(x + 45, y + 8, 6, 4);
+      ctx.fillRect(x + 52, y + 10, 5, 3);
+      if (Math.random() < 0.06) addParticle(x + random(-50, 50), y - random(10, 45), '#ffc36b', 0.7, 2, 0, -18);
     }
     if (roomType === 'carnival') {
       drawMiniMerchantAt(305, 185, 0.82);
@@ -2676,128 +2851,139 @@
     if (p.invuln > 0 && Math.floor(elapsed * 18) % 2 === 0 && state === 'playing') ctx.globalAlpha = 0.5;
     ctx.save();
     ctx.translate(Math.round(p.x), Math.round(p.y));
-    ctx.fillStyle = 'rgba(0,0,0,.34)';
+    ctx.fillStyle = 'rgba(0,0,0,.36)';
     ctx.beginPath();
-    ctx.ellipse(0, 20, p.dashTimer > 0 ? 25 : 20, 6, 0, 0, TAU);
+    ctx.ellipse(0, 20, p.dashTimer > 0 ? 27 : 21, 6, 0, 0, TAU);
     ctx.fill();
-    const bob = p.moving ? Math.sin(elapsed * 18) * 1.5 : Math.sin(elapsed * 3) * 0.6;
+    const bob = p.moving ? Math.sin(elapsed * 18) * 1.4 : Math.sin(elapsed * 3) * 0.6;
     const step = p.moving ? Math.sin(elapsed * 18) * 3 : 0;
-    const facing = Math.cos(p.angle) >= 0 ? 1 : -1;
     ctx.translate(0, bob);
     if (p.dashTimer > 0) ctx.scale(1.1, 0.92);
     else if (p.landingTimer > 0) {
       const squash = p.landingTimer / 0.18;
       ctx.scale(1 + squash * 0.08, 1 - squash * 0.1);
       ctx.translate(0, squash * 3);
-    } else if (p.moving) ctx.rotate(p.moveX * 0.045);
+    }
     if (p.switchPose > 0) ctx.rotate(Math.sin((1 - p.switchPose / 0.28) * Math.PI) * -0.08);
     if (p.hitFlash > 0) ctx.rotate(Math.sin(elapsed * 45) * p.hitFlash * 0.08);
 
+    const bodyAngle = p.angle + Math.PI / 2;
+    ctx.save();
+    ctx.rotate(bodyAngle);
+
     const scarfWave = Math.sin(elapsed * 8) * 3 + (p.moving ? Math.sin(elapsed * 18) * 4 : 0);
     ctx.fillStyle = '#111e27';
-    ctx.fillRect(-facing * 25 - 6, -14, 14, 29);
+    ctx.fillRect(-10, 8, 20, 22);
     ctx.fillStyle = '#304a52';
-    ctx.fillRect(-facing * 24 - 5, -13, 11, 25);
+    ctx.fillRect(-8, 9, 16, 18);
     ctx.fillStyle = '#58e1d2';
-    ctx.fillRect(-facing * 24 - 5, 3, 11, 4);
+    ctx.fillRect(-8, 20, 16, 4);
     ctx.fillStyle = '#172a33';
-    ctx.fillRect(-facing * 28 - 6, 9 + scarfWave, 10, 6);
-    ctx.fillRect(-facing * 23 - 5, 5 - scarfWave * 0.5, 8, 5);
+    ctx.fillRect(-12, 24 + scarfWave, 9, 6);
+    ctx.fillRect(3, 24 - scarfWave * 0.5, 9, 6);
     ctx.fillStyle = '#3f626a';
-    ctx.fillRect(-facing * 20 - 4, -9, 7, 15);
+    ctx.fillRect(-7, 11, 5, 13);
     ctx.fillStyle = '#b8f36b';
-    ctx.fillRect(-facing * 20 - 4, -9, 7, 2);
+    ctx.fillRect(-7, 11, 5, 2);
 
     ctx.fillStyle = '#07121b';
-    ctx.fillRect(-13, -16, 26, 34);
-    ctx.fillRect(-11, 5, 9, 16 + step);
-    ctx.fillRect(2, 5, 9, 16 - step);
+    ctx.fillRect(-12, -4, 9, 19 + step);
+    ctx.fillRect(3, -4, 9, 19 - step);
     ctx.fillStyle = '#263d48';
-    ctx.fillRect(-9, 6, 7, 13 + step);
-    ctx.fillRect(2, 6, 7, 13 - step);
+    ctx.fillRect(-10, -3, 7, 15 + step);
+    ctx.fillRect(3, -3, 7, 15 - step);
     ctx.fillStyle = '#3e5b64';
-    ctx.fillRect(-9, 8, 7, 5 + step);
-    ctx.fillRect(2, 8, 7, 5 - step);
+    ctx.fillRect(-10, 1, 7, 6 + step);
+    ctx.fillRect(3, 1, 7, 6 - step);
     ctx.fillStyle = '#0b1820';
-    ctx.fillRect(-10, 18 + step, 9, 6);
-    ctx.fillRect(1, 18 - step, 9, 6);
+    ctx.fillRect(-11, 12 + step, 9, 7);
+    ctx.fillRect(2, 12 - step, 9, 7);
     ctx.fillStyle = '#58e1d2';
-    ctx.fillRect(-10, 21 + step, 9, 2);
-    ctx.fillRect(1, 21 - step, 9, 2);
+    ctx.fillRect(-11, 16 + step, 9, 2);
+    ctx.fillRect(2, 16 - step, 9, 2);
     ctx.fillStyle = '#172c35';
-    ctx.fillRect(-9, 13 + step, 7, 5);
-    ctx.fillRect(2, 13 - step, 7, 5);
+    ctx.fillRect(-10, 7 + step, 7, 5);
+    ctx.fillRect(3, 7 - step, 7, 5);
     ctx.fillStyle = '#6f8d8c';
-    ctx.fillRect(-8, 14 + step, 5, 2);
-    ctx.fillRect(3, 14 - step, 5, 2);
+    ctx.fillRect(-9, 8 + step, 5, 2);
+    ctx.fillRect(4, 8 - step, 5, 2);
 
+    ctx.fillStyle = '#07121b';
+    ctx.fillRect(-14, -17, 28, 30);
     ctx.fillStyle = '#e7f1e9';
-    ctx.fillRect(-10, -12, 20, 21);
+    ctx.fillRect(-11, -14, 22, 24);
     ctx.fillStyle = '#b7c9c7';
-    ctx.fillRect(-10, 1, 20, 8);
+    ctx.fillRect(-11, 3, 22, 7);
     ctx.fillStyle = '#243c46';
-    ctx.fillRect(-10, -10, 7, 18);
+    ctx.fillRect(-11, -12, 7, 20);
     ctx.fillStyle = '#344f59';
-    ctx.fillRect(-8, -9, 5, 14);
+    ctx.fillRect(-9, -11, 5, 15);
     ctx.fillStyle = '#b8f36b';
-    ctx.fillRect(-10, -11, 6, 4);
-    ctx.fillRect(5, -9, 5, 10);
+    ctx.fillRect(-11, -13, 6, 4);
+    ctx.fillRect(6, -10, 5, 11);
     ctx.fillStyle = '#58e1d2';
-    ctx.fillRect(1, -7, 6, 5);
+    ctx.fillRect(1, -8, 6, 5);
     ctx.fillStyle = '#263d48';
-    ctx.fillRect(-13, -13, 7, 9);
-    ctx.fillRect(6, -13, 7, 9);
+    ctx.fillRect(-15, -15, 7, 10);
+    ctx.fillRect(8, -15, 7, 10);
     ctx.fillStyle = '#6f8d8c';
-    ctx.fillRect(-12, -12, 5, 3);
-    ctx.fillRect(7, -12, 5, 3);
+    ctx.fillRect(-14, -14, 5, 3);
+    ctx.fillRect(9, -14, 5, 3);
     ctx.fillStyle = '#ffc36b';
-    ctx.fillRect(-12, -5, 3, 3);
+    ctx.fillRect(-14, -6, 3, 3);
     ctx.fillStyle = '#172c35';
-    ctx.fillRect(-11, 6, 22, 4);
+    ctx.fillRect(-12, 6, 24, 4);
     ctx.fillStyle = '#ffc36b';
     ctx.fillRect(-2, 6, 4, 4);
     ctx.fillStyle = '#597078';
-    ctx.fillRect(-11, 11, 5, 3);
-    ctx.fillRect(6, 11, 5, 3);
+    ctx.fillRect(-12, 11, 5, 3);
+    ctx.fillRect(7, 11, 5, 3);
 
     ctx.fillStyle = '#07121b';
-    ctx.fillRect(-12, -31, 24, 20);
+    ctx.fillRect(-12, -34, 24, 21);
     ctx.fillStyle = '#263d48';
-    ctx.fillRect(-10, -29, 20, 16);
+    ctx.fillRect(-10, -32, 20, 17);
     ctx.fillStyle = '#3c5660';
-    ctx.fillRect(-9, -29, 18, 5);
+    ctx.fillRect(-9, -32, 18, 5);
     ctx.fillStyle = '#e7f1e9';
-    ctx.fillRect(facing === 1 ? -8 : -2, -24, 10, 10);
+    ctx.fillRect(-8, -27, 16, 9);
     ctx.fillStyle = '#d6b58f';
-    ctx.fillRect(facing === 1 ? 2 : -8, -21, 6, 6);
+    ctx.fillRect(-6, -25, 12, 6);
     const blink = Math.sin(elapsed * 0.8) > 0.988;
     if (p.hitFlash > 0) {
       ctx.fillStyle = '#6e2f3c';
-      ctx.fillRect(facing === 1 ? 4 : -7, -21, 2, 2);
-      ctx.fillRect(facing === 1 ? 7 : -5, -18, 2, 2);
-      ctx.fillRect(facing === 1 ? 7 : -5, -21, 2, 2);
-      ctx.fillRect(facing === 1 ? 4 : -7, -18, 2, 2);
+      ctx.fillRect(-6, -24, 2, 2); ctx.fillRect(-3, -21, 2, 2);
+      ctx.fillRect(-3, -24, 2, 2); ctx.fillRect(-6, -21, 2, 2);
+      ctx.fillRect(2, -24, 2, 2); ctx.fillRect(5, -21, 2, 2);
+      ctx.fillRect(5, -24, 2, 2); ctx.fillRect(2, -21, 2, 2);
     } else {
       ctx.fillStyle = blink ? '#d6b58f' : '#0c2029';
-      ctx.fillRect(facing === 1 ? 5 : -6, -20, 3, blink ? 1 : 3);
+      ctx.fillRect(-6, -23, 3, blink ? 1 : 3);
+      ctx.fillRect(3, -23, 3, blink ? 1 : 3);
     }
     ctx.fillStyle = '#58e1d2';
-    ctx.fillRect(facing === 1 ? 1 : -10, -27, 10, 6);
+    ctx.fillRect(-10, -30, 20, 6);
     ctx.fillStyle = '#bff9ed';
-    ctx.fillRect(facing === 1 ? 5 : -8, -26, 5, 2);
+    ctx.fillRect(-7, -29, 14, 2);
     ctx.fillStyle = '#b8f36b';
-    ctx.fillRect(-6, -32, 10, 3);
-    ctx.fillRect(-9, -29, 3, 5);
+    ctx.fillRect(-6, -35, 12, 3);
+    ctx.fillRect(-9, -32, 3, 5);
     ctx.fillStyle = '#ff9466';
-    ctx.fillRect(-facing * 10 - 3, -25, 6, 3);
-
-    drawHeldWeapon(p);
+    ctx.fillRect(7, -27, 6, 3);
 
     if (p.hitFlash > 0) {
       ctx.globalAlpha = p.hitFlash * 4;
       ctx.fillStyle = '#fff';
-      ctx.fillRect(-13, -32, 26, 56);
+      ctx.fillRect(-14, -35, 28, 58);
     }
+    ctx.restore();
+
+    const anchorX = Math.cos(bodyAngle) * 10 - Math.sin(bodyAngle) * -12;
+    const anchorY = Math.sin(bodyAngle) * 10 + Math.cos(bodyAngle) * -12;
+    ctx.save();
+    ctx.translate(anchorX, anchorY);
+    drawHeldWeapon(p);
+    ctx.restore();
     ctx.restore();
     ctx.globalAlpha = 1;
   }
@@ -2808,7 +2994,9 @@
     const switchArc = p.switchPose > 0 ? Math.sin((1 - p.switchPose / 0.28) * Math.PI) : 0;
     ctx.translate(0, -5 + switchArc * 6);
     ctx.rotate(p.angle - switchArc * 0.75);
-    ctx.translate(-p.muzzle * 90, 0);
+    const chargePull = p.charging && weapon.charge ? p.chargeTimer / weapon.charge : 0;
+    ctx.translate(-p.muzzle * 90 - chargePull * 13, 0);
+    if (Math.cos(p.angle - switchArc * 0.75) < 0) ctx.scale(1, -1);
     ctx.fillStyle = '#07121b';
     ctx.fillRect(-9, -5, 13, 10);
     ctx.fillStyle = '#d6b58f';
@@ -2998,7 +3186,7 @@
       ctx.scale(spawnScale, spawnScale);
       drawEnemyShape(enemy.type, 0, 0, 1, enemy.angle, elapsed + enemy.id * 5, enemy.color, enemy.hitFlash > 0, enemy);
       ctx.restore();
-      if (enemy.spawnTime <= 0 && enemy.hp < enemy.maxHp) drawEnemyHealth(enemy);
+      if (enemy.type !== 'boss' && enemy.spawnTime <= 0 && enemy.hp < enemy.maxHp) drawEnemyHealth(enemy);
       if (enemy.chargeState === 'windup') {
         ctx.save();
         ctx.globalAlpha = 0.25 + Math.sin(elapsed * 25) * 0.12;
@@ -3285,51 +3473,91 @@
       }
     } else if (type === 'boss') {
       const pulse = Math.sin(time * 3) * 2;
+      const enraged = enemy && enemy.hp < enemy.maxHp * 0.5;
       ctx.rotate(Math.sin(time * 1.2) * 0.03);
-      ctx.fillStyle = '#1b1026';
-      ctx.fillRect(-43, -42, 86, 84);
-      ctx.fillStyle = '#3c294a';
-      ctx.fillRect(-37, -37, 74, 74);
+      if (enraged) {
+        ctx.strokeStyle = `rgba(255,80,120,${0.28 + Math.sin(time * 7) * 0.12})`;
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.arc(0, 0, 62 + Math.sin(time * 4) * 4, 0, TAU);
+        ctx.stroke();
+      }
+      ctx.fillStyle = '#120b1c';
+      ctx.fillRect(-48, -46, 96, 92);
+      ctx.fillRect(-40, -54, 80, 18);
+      ctx.fillStyle = '#33213f';
+      ctx.fillRect(-43, -41, 86, 82);
+      ctx.fillStyle = '#52345e';
+      ctx.fillRect(-37, -36, 74, 72);
       ctx.fillStyle = color;
-      ctx.fillRect(-30, -31, 60, 58);
-      ctx.fillStyle = '#9b5b88';
-      ctx.fillRect(-28, -29, 56, 6);
-      ctx.fillRect(-30, -23, 6, 39);
-      ctx.fillStyle = '#d88cae';
-      ctx.fillRect(-22, -28, 12, 3);
+      ctx.fillRect(-31, -32, 62, 60);
+      ctx.fillStyle = enraged ? '#ff547d' : '#b85b98';
+      ctx.fillRect(-28, -29, 56, 9);
+      ctx.fillRect(-31, -20, 8, 38);
+      ctx.fillStyle = '#e49ac1';
+      ctx.fillRect(-24, -28, 15, 4);
+      ctx.fillRect(20, -28, 9, 4);
       ctx.fillStyle = '#6e3e65';
-      ctx.fillRect(-25, -27, 50, 17);
+      ctx.fillRect(-25, -18, 50, 15);
       ctx.fillStyle = '#21192f';
-      ctx.fillRect(-34, 10, 68, 17);
+      ctx.fillRect(-36, 12, 72, 18);
+      ctx.fillStyle = '#120b1c';
+      ctx.fillRect(-50, -30, 15, 26);
+      ctx.fillRect(35, -30, 15, 26);
+      ctx.fillRect(-50, 22, 15, 20);
+      ctx.fillRect(35, 22, 15, 20);
+      ctx.fillStyle = '#8f527f';
+      ctx.fillRect(-47, -26, 9, 17);
+      ctx.fillRect(38, -26, 9, 17);
+      ctx.fillRect(-47, 26, 9, 10);
+      ctx.fillRect(38, 26, 9, 10);
+      ctx.fillStyle = '#120b1c';
+      ctx.fillRect(-34, -55, 12, 22);
+      ctx.fillRect(22, -55, 12, 22);
+      ctx.fillStyle = '#d88cae';
+      ctx.fillRect(-31, -52, 6, 15);
+      ctx.fillRect(25, -52, 6, 15);
       ctx.fillStyle = '#ffe994';
-      ctx.fillRect(-13, -14 + pulse, 26, 22);
-      ctx.strokeStyle = 'rgba(255,233,148,.45)';
-      ctx.lineWidth = 2;
+      ctx.fillRect(-15, -16 + pulse, 30, 25);
+      ctx.strokeStyle = enraged ? 'rgba(255,120,150,.75)' : 'rgba(255,233,148,.5)';
+      ctx.lineWidth = 3;
       ctx.beginPath();
-      ctx.arc(0, -3 + pulse, 21 + Math.sin(time * 5) * 2, 0, TAU);
+      ctx.arc(0, -3 + pulse, 24 + Math.sin(time * 5) * 2, 0, TAU);
       ctx.stroke();
       ctx.fillStyle = '#fff7da';
-      ctx.fillRect(-8, -10 + pulse, 16, 13);
-      ctx.fillStyle = '#ff6e9d';
-      ctx.fillRect(-4, -6 + pulse, 8, 6);
-      ctx.fillStyle = '#1b1026';
-      ctx.fillRect(-43, -28, 14, 22);
-      ctx.fillRect(29, -28, 14, 22);
-      ctx.fillRect(-43, 21, 14, 18);
-      ctx.fillRect(29, 21, 14, 18);
-      for (let i = 0; i < 4; i++) {
-        const a = time * 0.8 + i * Math.PI / 2;
-        const sx = Math.cos(a) * 53;
-        const sy = Math.sin(a) * 53;
+      ctx.fillRect(-9, -12 + pulse, 18, 15);
+      ctx.fillStyle = enraged ? '#ff3d6e' : '#ff6e9d';
+      ctx.fillRect(-5, -8 + pulse, 10, 7);
+      ctx.fillStyle = '#120b1c';
+      ctx.fillRect(-3, -6 + pulse, 6, 3);
+      ctx.fillStyle = '#ffc36b';
+      ctx.fillRect(-27, 4, 5, 5);
+      ctx.fillRect(22, 4, 5, 5);
+      ctx.fillStyle = '#58e1d2';
+      ctx.fillRect(-20, 9, 5, 3);
+      ctx.fillRect(15, 9, 5, 3);
+      for (let i = 0; i < 6; i++) {
+        const a = time * (enraged ? 1.25 : 0.8) + i * TAU / 6;
+        const sx = Math.cos(a) * 61;
+        const sy = Math.sin(a) * 61;
         ctx.save();
         ctx.translate(sx, sy);
         ctx.rotate(a);
-        ctx.fillStyle = '#1b1026';
-        ctx.fillRect(-7, -7, 14, 14);
+        ctx.fillStyle = '#120b1c';
+        ctx.fillRect(-8, -8, 16, 16);
         ctx.fillStyle = i % 2 ? '#58e1d2' : '#ffb36b';
-        ctx.fillRect(-4, -4, 8, 8);
+        ctx.fillRect(-5, -5, 10, 10);
+        ctx.fillStyle = '#fff0b0';
+        ctx.fillRect(-2, -2, 4, 4);
         ctx.restore();
       }
+      ctx.strokeStyle = 'rgba(216,140,174,.28)';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([8, 10]);
+      ctx.beginPath();
+      ctx.arc(0, 0, 49, time, time + Math.PI * 1.4);
+      ctx.stroke();
+      ctx.setLineDash([]);
     }
     ctx.restore();
   }
@@ -3723,7 +3951,7 @@
     mouse.down = true;
     canvas.setPointerCapture?.(event.pointerId);
   });
-  window.addEventListener('pointerup', () => { mouse.down = false; });
+  window.addEventListener('pointerup', () => { mouse.down = false; handleFireRelease(); });
   canvas.addEventListener('wheel', (event) => {
     if (state !== 'playing') return;
     event.preventDefault();
@@ -3773,7 +4001,7 @@
     if (key === 'enter' && !event.repeat && (state === 'menu' || state === 'end')) startGame();
     if (state === 'upgrade' && ['1', '2', '3'].includes(key) && !event.repeat) selectUpgrade(Number(key) - 1);
   });
-  window.addEventListener('keyup', (event) => keys.delete(event.key.toLowerCase()));
+  window.addEventListener('keyup', (event) => { const key = event.key.toLowerCase(); keys.delete(key); if (key === 'j') handleFireRelease(); });
   window.addEventListener('blur', () => {
     saveGame();
     keys.clear();
@@ -3814,8 +4042,8 @@
   joystick.addEventListener('pointerup', releaseJoystick);
   joystick.addEventListener('pointercancel', releaseJoystick);
   $('touchFire').addEventListener('pointerdown', (event) => { touch.firing = true; event.currentTarget.setPointerCapture(event.pointerId); });
-  $('touchFire').addEventListener('pointerup', () => { touch.firing = false; });
-  $('touchFire').addEventListener('pointercancel', () => { touch.firing = false; });
+  $('touchFire').addEventListener('pointerup', () => { touch.firing = false; handleFireRelease(); });
+  $('touchFire').addEventListener('pointercancel', () => { touch.firing = false; handleFireRelease(); });
   $('touchDash').addEventListener('pointerdown', dash);
   $('touchSwitch').addEventListener('pointerdown', switchWeapon);
   $('touchInteract').addEventListener('pointerdown', tryInteract);
