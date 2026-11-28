@@ -3066,7 +3066,6 @@
       ctx.fillStyle = '#fff';
       ctx.fillRect(-14, -35, 28, 58);
     }
-    ctx.restore();
 
     const anchor = anchors[direction];
     ctx.save();
