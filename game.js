@@ -54,8 +54,21 @@
     { id: 'lifesteal', name: '余烬虹吸', icon: '❖', desc: '击败敌人时有 14% 几率恢复 3 点生命。', rarity: '史诗', color: '#ff7aa8', weight: 4, max: 3, apply: (p) => p.lifesteal += 0.14 },
     { id: 'magnet', name: '引力核心', icon: '◎', desc: '拾取范围大幅提升，余烬自动向你聚集。', rarity: '普通', color: '#a7bdc7', weight: 8, max: 3, apply: (p) => p.magnet += 110 },
     { id: 'explosive', name: '爆裂弹头', icon: '✹', desc: '击败敌人时引发爆炸，伤害附近目标。', rarity: '史诗', color: '#ff9466', weight: 4, max: 3, apply: (p) => p.explosive++ },
-    { id: 'regen', name: '再生纳米', icon: '✚', desc: '每 8 秒恢复 2 点生命值。', rarity: '稀有', color: '#65e3b1', weight: 7, max: 3, apply: (p) => p.regen += 2 }
+    { id: 'regen', name: '再生纳米', icon: '✚', desc: '每 8 秒恢复 2 点生命值。', rarity: '稀有', color: '#65e3b1', weight: 7, max: 3, apply: (p) => p.regen += 2 },
+    { id: 'weaponMastery', name: '武器精通', icon: '†', desc: '所有武器伤害提升 18%，近战同样生效。', rarity: '史诗', color: '#58e1d2', weight: 7, max: 4, apply: (p) => p.weaponMastery *= 1.18 },
+    { id: 'projectileBonus', name: '散射模块', icon: '⋔', desc: '所有远程武器额外发射一枚弹丸。', rarity: '史诗', color: '#a99aff', weight: 5, max: 3, apply: (p) => p.projectileBonus++ },
+    { id: 'meleeRadius', name: '相位延展', icon: '◒', desc: '近战攻击范围提升 22%，斩击覆盖更大扇形。', rarity: '稀有', color: '#ffb36b', weight: 7, max: 4, apply: (p) => p.meleeRadius *= 1.22 },
+    { id: 'meleeEcho', name: '近战回响', icon: '↯', desc: '近战击败敌人后，立即缩短 0.7 秒闪避冷却。', rarity: '史诗', color: '#65e3b1', weight: 5, max: 3, apply: (p) => p.meleeEcho += 0.7 },
+    { id: 'switchBoost', name: '双持协调', icon: 'Ⅱ', desc: '切换武器后 1.5 秒内，攻击速度提升 25%。', rarity: '稀有', color: '#ffc36b', weight: 7, max: 3, apply: (p) => p.switchBoost += 0.25 }
   ];
+
+  const WEAPONS = {
+    pulse: { name: '脉冲步枪', short: '脉冲', icon: '✦', type: 'ranged', damage: 18, rate: 4.5, pellets: 1, spread: 0.015, speed: 760, pierce: 0, color: '#b8f36b' },
+    scatter: { name: '霰弹枪', short: '霰弹', icon: '⁙', type: 'ranged', damage: 10, rate: 1.65, pellets: 5, spread: 0.34, speed: 640, pierce: 0, color: '#ffc36b' },
+    smg: { name: '蜂刺机枪', short: '蜂刺', icon: '≋', type: 'ranged', damage: 9, rate: 9, pellets: 1, spread: 0.075, speed: 720, pierce: 0, color: '#65e3b1' },
+    rail: { name: '磁轨狙击枪', short: '磁轨', icon: '⌖', type: 'ranged', damage: 58, rate: 1.05, pellets: 1, spread: 0, speed: 1180, pierce: 3, color: '#a99aff' },
+    sword: { name: '相位刃', short: '相位刃', icon: '†', type: 'melee', damage: 44, rate: 1.8, range: 104, color: '#58e1d2' }
+  };
 
   let state = 'menu';
   let elapsed = 0;
@@ -95,11 +108,11 @@
   let dashboardPausedGame = false;
   let layoutMode = false;
   let layoutDrag = null;
-  const LAYOUT_STORAGE_KEY = 'neonEmberButtonLayoutV1';
+  const LAYOUT_STORAGE_KEY = 'neonEmberButtonLayoutV2';
   const DEFAULT_BUTTON_LAYOUT = {
-    joystick: { x: 0.12, y: 0.8 }, fire: { x: 0.88, y: 0.8 }, dash: { x: 0.74, y: 0.87 },
-    dashboard: { x: 0.94, y: 0.13 }, sound: { x: 0.94, y: 0.22 }, pause: { x: 0.94, y: 0.31 },
-    layout: { x: 0.94, y: 0.4 }, update: { x: 0.94, y: 0.49 }
+    joystick: { x: 0.12, y: 0.8 }, fire: { x: 0.88, y: 0.8 }, dash: { x: 0.74, y: 0.87 }, switch: { x: 0.62, y: 0.88 },
+    dashboard: { x: 0.94, y: 0.13, custom: false }, sound: { x: 0.94, y: 0.22, custom: false },
+    pause: { x: 0.94, y: 0.31, custom: false }, layout: { x: 0.94, y: 0.4, custom: false }, update: { x: 0.94, y: 0.49, custom: false }
   };
   let buttonLayout = loadButtonLayout();
 
@@ -137,8 +150,33 @@
       dashCooldown: 2.4, dashTimer: 0, dashCooldownLeft: 0,
       dashX: 0, dashY: -1, invuln: 0, fireTimer: 0, muzzle: 0,
       lifesteal: 0, magnet: 70, explosive: 0, regen: 0, regenTimer: 8,
+      weapons: ['pulse', 'sword'], currentWeapon: 0, switchTimer: 0,
+      meleeTimer: 0, meleeAngle: 0, weaponMastery: 1, projectileBonus: 0,
+      meleeRadius: 104, meleeEcho: 0, switchBoost: 0, stepTimer: 0,
       moving: false, hitFlash: 0
     };
+  }
+
+  function getCurrentWeapon() {
+    return WEAPONS[player.weapons[player.currentWeapon]] || WEAPONS.pulse;
+  }
+
+  function getWeaponStats() {
+    const weapon = getCurrentWeapon();
+    const boost = player.switchTimer > 0 ? 1 + player.switchBoost : 1;
+    return {
+      ...weapon,
+      damage: weapon.damage * (player.damage / 18) * player.weaponMastery * (roomEvent?.id === 'augmented' ? 1.15 : 1),
+      rate: weapon.rate * (player.fireRate / 4.5) * boost,
+      pellets: weapon.type === 'melee' ? 1 : weapon.pellets + player.multishot - 1 + player.projectileBonus,
+      spread: weapon.spread || 0,
+      pierce: (weapon.pierce || 0) + player.pierce,
+      range: (weapon.range || 104) * (player.meleeRadius / 104)
+    };
+  }
+
+  function angleDifference(a, b) {
+    return Math.atan2(Math.sin(a - b), Math.cos(a - b));
   }
 
   function seededRandom(s) {
@@ -377,7 +415,7 @@
       speed: def.speed * (room === 2 ? 1.15 : 1) * (elite ? 1.08 : 1), damage: def.damage * (elite ? 1.15 : 1),
       color: def.color, angle: 0, attackTimer: random(0.5, 1.8),
       chargeTimer: random(1.2, 2.8), chargeState: 'idle', chargeTime: 0,
-      chargeX: 0, chargeY: 0, hitFlash: 0, spawnTime: 0.55,
+      chargeX: 0, chargeY: 0, hitFlash: 0, spawnTime: 0.55, muzzle: 0,
       phase: 0, summonTimer: 6, dead: false
     };
   }
@@ -423,6 +461,8 @@
     player.invuln = Math.max(0, player.invuln - dt);
     player.fireTimer = Math.max(0, player.fireTimer - dt);
     player.muzzle = Math.max(0, player.muzzle - dt);
+    player.switchTimer = Math.max(0, player.switchTimer - dt);
+    player.meleeTimer = Math.max(0, player.meleeTimer - dt);
     player.hitFlash = Math.max(0, player.hitFlash - dt);
     screenShake = Math.max(0, screenShake - dt * 22);
     damageFlash = Math.max(0, damageFlash - dt * 2.8);
@@ -510,11 +550,16 @@
     player.x = clamp(player.x, 28, W - 28);
     player.y = clamp(player.y, 30, H - 30);
     resolveObstacles(player);
+    player.stepTimer -= dt;
+    if (player.moving && player.dashTimer <= 0 && player.stepTimer <= 0) {
+      player.stepTimer = 0.12;
+      addParticle(player.x + random(-7, 7), player.y + 18, '#6f8d8c', 0.28, 2, random(-15, 15), random(-8, 8));
+    }
 
     const firing = mouse.down || touch.firing || keys.has('j');
     if (firing && player.fireTimer <= 0) {
       shoot();
-      player.fireTimer = 1 / player.fireRate;
+      player.fireTimer = 1 / getWeaponStats().rate;
     }
   }
 
@@ -538,28 +583,72 @@
     sound('dash');
   }
 
+  function switchWeapon() {
+    if (state !== 'playing' || player.weapons.length < 2) return;
+    player.currentWeapon = (player.currentWeapon + 1) % player.weapons.length;
+    player.switchTimer = 1.5;
+    player.fireTimer = Math.min(player.fireTimer, 0.12);
+    player.muzzle = 0;
+    sound('pickup');
+    toast(`切换 · ${getCurrentWeapon().name}`);
+    updateUI();
+  }
+
   function shoot() {
-    const count = player.multishot;
-    const spread = count > 1 ? 0.13 : 0;
+    const stats = getWeaponStats();
+    if (stats.type === 'melee') {
+      meleeAttack(stats);
+      return;
+    }
+    const count = stats.pellets;
     for (let i = 0; i < count; i++) {
-      const offset = (i - (count - 1) / 2) * spread;
-      const angle = player.angle + offset + random(-0.015, 0.015);
+      const offset = (i - (count - 1) / 2) * Math.max(0.055, stats.spread / Math.max(1, count - 1));
+      const angle = player.angle + offset + random(-0.012, 0.012);
       const critical = Math.random() < player.crit + (roomEvent?.id === 'lucky' ? 0.15 : 0);
-      const speed = 760;
+      const speed = stats.speed;
       bullets.push({
         x: player.x + Math.cos(angle) * 52,
         y: player.y + Math.sin(angle) * 52,
         px: player.x, py: player.y,
         vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed,
-        r: critical ? 4 : 3, damage: player.damage * (roomEvent?.id === 'augmented' ? 1.15 : 1) * (critical ? 2 : 1),
-        life: 1.15, pierce: player.pierce, critical, hitIds: new Set()
+        r: critical ? 4 : 3, damage: stats.damage * (critical ? 2 : 1),
+        life: stats.speed > 1000 ? 1.35 : 1.15, pierce: stats.pierce, critical, hitIds: new Set(), color: stats.color
       });
     }
     player.muzzle = 0.055;
-    player.x -= Math.cos(player.angle) * 1.2;
-    player.y -= Math.sin(player.angle) * 1.2;
-    addParticle(player.x + Math.cos(player.angle) * 55, player.y + Math.sin(player.angle) * 55, '#d9ff9c', 0.09, 5, Math.cos(player.angle) * 40, Math.sin(player.angle) * 40);
+    player.x -= Math.cos(player.angle) * (stats.pellets > 2 ? 3 : 1.2);
+    player.y -= Math.sin(player.angle) * (stats.pellets > 2 ? 3 : 1.2);
+    addParticle(player.x + Math.cos(player.angle) * 55, player.y + Math.sin(player.angle) * 55, stats.color, 0.09, 5, Math.cos(player.angle) * 40, Math.sin(player.angle) * 40);
     sound('shoot');
+  }
+
+  function meleeAttack(stats) {
+    player.meleeTimer = 0.24;
+    player.meleeAngle = player.angle;
+    const killsBefore = kills;
+    const radius = stats.range;
+    for (const enemy of enemies) {
+      if (enemy.dead) continue;
+      const d = distance(player, enemy);
+      const angle = Math.atan2(enemy.y - player.y, enemy.x - player.x);
+      if (d < radius + enemy.r && Math.abs(angleDifference(angle, player.angle)) < 1.18) {
+        damageEnemy(enemy, stats.damage, false);
+      }
+    }
+    const clearRadius = radius + 38 + (upgradeLevels.meleeRadius || 0) * 8;
+    enemyBullets = enemyBullets.filter((bullet) => {
+      if (distance(player, bullet) > clearRadius) return true;
+      addParticle(bullet.x, bullet.y, '#58e1d2', 0.22, 3, random(-30, 30), random(-30, 30));
+      return false;
+    });
+    for (const prop of props) {
+      if (!prop.dead && distance(player, prop) < radius + prop.r) damageProp(prop, stats.damage, false);
+    }
+    if (kills > killsBefore && player.meleeEcho > 0) {
+      player.dashCooldownLeft = Math.max(0, player.dashCooldownLeft - player.meleeEcho);
+    }
+    burst(player.x + Math.cos(player.angle) * radius * 0.45, player.y + Math.sin(player.angle) * radius * 0.45, '#58e1d2', 12, 90);
+    sound('dash');
   }
 
   function updateSpawns(dt) {
@@ -579,6 +668,7 @@
     for (const enemy of enemies) {
       enemy.spawnTime = Math.max(0, enemy.spawnTime - dt);
       enemy.hitFlash = Math.max(0, enemy.hitFlash - dt);
+      enemy.muzzle = Math.max(0, enemy.muzzle - dt);
       enemy.attackTimer -= dt;
       enemy.phase += dt;
       if (enemy.spawnTime > 0) continue;
@@ -670,6 +760,7 @@
   }
 
   function fireEnemyBullet(enemy, angle, speed, damage) {
+    enemy.muzzle = 0.08;
     enemyBullets.push({
       x: enemy.x + Math.cos(angle) * (enemy.r + 7),
       y: enemy.y + Math.sin(angle) * (enemy.r + 7),
@@ -770,6 +861,7 @@
     if (roomEvent?.id === 'volatile' && enemy.type !== 'boss' && explosionDepth < 3) explode(enemy.x, enemy.y, 72, 14, 'volatile');
     if (enemy.type === 'boss') {
       coins += 30 * bounty;
+      dropWeapon(enemy.x, enemy.y, 'rail');
       toast('棱镜核心已碎裂');
     }
   }
@@ -806,6 +898,7 @@
         drops.push({ type: 'coin', x: prop.x, y: prop.y, vx: random(-90, 90), vy: random(-90, 90), value: 1, life: 12, phase: random(0, TAU) });
       }
       if (Math.random() < 0.22) drops.push({ type: 'heal', x: prop.x, y: prop.y, vx: 0, vy: -30, value: 10, life: 12, phase: 0 });
+      if (Math.random() < 0.3) dropWeapon(prop.x + 12, prop.y - 8);
     } else if (prop.type === 'barrel') {
       explode(prop.x, prop.y, 105, 34, 'barrel');
     } else {
@@ -841,21 +934,53 @@
         drop.x += (player.x - drop.x) / d * pull * dt;
         drop.y += (player.y - drop.y) / d * pull * dt;
       }
-      if (d < 22) {
+      if (d < 24) {
         if (drop.type === 'coin') {
           coins += drop.value;
           score += drop.value * 15;
+        } else if (drop.type === 'weapon') {
+          equipWeapon(drop.weaponId);
         } else {
           player.hp = Math.min(player.maxHp, player.hp + drop.value);
           addDamageText(player.x, player.y - 27, `+${drop.value}`, '#8ee6a5');
         }
-        addParticle(drop.x, drop.y, drop.type === 'coin' ? '#ffc36b' : '#8ee6a5', 0.25, 3, 0, -30);
+        addParticle(drop.x, drop.y, drop.type === 'coin' ? '#ffc36b' : drop.type === 'weapon' ? '#58e1d2' : '#8ee6a5', 0.25, 3, 0, -30);
         sound('pickup');
         drops.splice(i, 1);
         continue;
       }
       if (drop.life <= 0) drops.splice(i, 1);
     }
+  }
+
+  function equipWeapon(weaponId) {
+    const weapon = WEAPONS[weaponId];
+    if (!weapon) return;
+    if (player.weapons.includes(weaponId)) {
+      score += 120;
+      toast(`重复武器已转化为余烬 · ${weapon.name}`);
+      return;
+    }
+    let slot;
+    let replaced = false;
+    if (player.weapons.length < 2) {
+      player.weapons.push(weaponId);
+      slot = player.weapons.length - 1;
+    } else {
+      slot = player.currentWeapon;
+      replaced = true;
+      player.weapons[slot] = weaponId;
+    }
+    player.currentWeapon = slot;
+    player.switchTimer = 1.5;
+    player.fireTimer = 0.1;
+    toast(`${replaced ? '已替换' : '拾取'} · ${weapon.name}`);
+    addLog(`武器更新：${weapon.name}`);
+    updateUI();
+  }
+
+  function dropWeapon(x, y, weaponId = choice(['scatter', 'smg', 'rail', 'sword'])) {
+    drops.push({ type: 'weapon', weaponId, x, y, vx: random(-45, 45), vy: random(-45, 45), life: 22, phase: random(0, TAU) });
   }
 
   function addParticle(x, y, color, life = 0.4, size = 3, vx = 0, vy = 0) {
@@ -981,31 +1106,33 @@
     toast('传送门已开启 · 前往发光出口');
     $('gameStatus').textContent = '房间已肃清 · 进入传送门';
     addLog(`${ROOMS[room - 1].label}已肃清，传送门开启`);
+    if (room % 2 === 0) dropWeapon(exitPos.x + random(-42, 42), exitPos.y + (exitSide === 'top' ? 80 : exitSide === 'bottom' ? -80 : 0));
     updateUI();
   }
 
   function updateInteractions() {
-    if (state !== 'playing' || interactionUsed) return;
+    if (state !== 'playing') return;
     if (exitOpen && Math.hypot(player.x - exitPos.x, player.y - exitPos.y) < 48) {
       interactionUsed = true;
       finishRoom();
       return;
     }
+    if (interactionUsed) return;
     if ((roomType === 'treasure' || roomType === 'rest') && Math.hypot(player.x - W / 2, player.y - 185) < 62) {
       interactionUsed = true;
       if (roomType === 'rest') {
         const healed = Math.min(35, player.maxHp - player.hp);
         player.hp += healed;
         addDamageText(player.x, player.y - 28, `+${Math.round(healed)}`, '#8ee6a5');
-        toast(`篝火恢复了 ${Math.round(healed)} 点生命`);
       } else {
         score += 250;
         coins += 5;
-        toast('古老宝箱已打开');
       }
       burst(W / 2, 185, ROOMS[room - 1].accent, 35, 180);
       sound('upgrade');
-      finishRoom();
+      setExitPosition();
+      openExit();
+      toast(roomType === 'rest' ? '篝火已熄灭 · 传送门开启' : '宝箱已打开 · 传送门开启');
     }
   }
 
@@ -1036,6 +1163,7 @@
       const button = document.createElement('button');
       button.className = 'upgrade-card';
       button.style.setProperty('--card-color', upgrade.color);
+      button.style.animationDelay = `${index * 0.08}s`;
       button.innerHTML = `<span class="card-key">0${index + 1}</span><span class="card-icon">${upgrade.icon}</span><span class="card-rarity">${upgrade.rarity.toUpperCase()} MODULE</span><h3>${upgrade.name}</h3><p>${upgrade.desc}</p><span class="card-level"><span>当前等级 ${upgradeLevels[upgrade.id] || 0}</span><span>MAX ${upgrade.max}</span></span>`;
       button.addEventListener('click', () => selectUpgrade(index));
       container.appendChild(button);
@@ -1211,8 +1339,16 @@
     $('dashMeter').classList.toggle('cooling', !dashReady);
     $('hudDashText').textContent = dashReady ? '闪避就绪' : `${player.dashCooldownLeft.toFixed(1)}s`;
     $('hudDash').classList.toggle('cooling', !dashReady);
-    $('weaponName').textContent = player.multishot > 1 ? '分裂脉冲枪' : '脉冲步枪';
-    $('weaponDesc').textContent = player.multishot > 1 ? `${player.multishot} 发散射 · 无限弹药` : '稳定连射 · 无限弹药';
+    const weapon = getCurrentWeapon();
+    const weaponStats = getWeaponStats();
+    $('weaponName').textContent = weapon.name;
+    $('weaponDesc').textContent = weapon.type === 'melee' ? '近战横扫 · 可清除敌人弹幕' : `${weaponStats.pellets} 发轮射 · 无限弹药`;
+    $('weaponSlot0').textContent = `I · ${WEAPONS[player.weapons[0]]?.name || '空'}`;
+    $('weaponSlot1').textContent = `II · ${WEAPONS[player.weapons[1]]?.name || '空'}`;
+    $('weaponSlot0').classList.toggle('active', player.currentWeapon === 0);
+    $('weaponSlot1').classList.toggle('active', player.currentWeapon === 1);
+    $('hudWeaponIcon').textContent = weapon.icon;
+    $('hudWeaponName').textContent = weapon.short;
     document.querySelectorAll('.map-node').forEach((node, index) => {
       node.classList.toggle('done', index + 1 < room);
       node.classList.toggle('current', index + 1 === room);
@@ -1259,6 +1395,7 @@
     if (state === 'menu') drawMenuScene();
     else {
       drawEnemies();
+      drawMeleeArc();
       drawPlayer();
     }
     drawParticles();
@@ -1479,7 +1616,7 @@
 
   function drawRoomObjects() {
     const theme = ROOMS[room - 1];
-    if (COMBAT_ROOM_TYPES.has(roomType)) {
+    if (COMBAT_ROOM_TYPES.has(roomType) || exitOpen) {
       ctx.save();
       if (exitSide === 'right') { ctx.translate(W, H / 2); ctx.rotate(Math.PI / 2); }
       else if (exitSide === 'bottom') { ctx.translate(W / 2, H); ctx.rotate(Math.PI); }
@@ -1528,7 +1665,8 @@
       ctx.fillRect(x + 34, 22, 9, 4);
       ctx.globalAlpha = 1;
       ctx.restore();
-    } else if (roomType === 'treasure') {
+    }
+    if (roomType === 'treasure') {
       const x = W / 2;
       const y = 185;
       const open = interactionUsed;
@@ -1639,6 +1777,37 @@
     }
   }
 
+  function drawMeleeArc() {
+    if (player.meleeTimer <= 0 || getCurrentWeapon().type !== 'melee') return;
+    const progress = 1 - player.meleeTimer / 0.24;
+    const radius = getWeaponStats().range;
+    const angle = player.meleeAngle + (progress - 0.5) * 2.1;
+    ctx.save();
+    ctx.translate(player.x, player.y);
+    ctx.globalAlpha = (1 - progress) * 0.7;
+    const gradient = ctx.createRadialGradient(0, 0, radius * 0.2, 0, 0, radius);
+    gradient.addColorStop(0, 'rgba(88,225,210,0)');
+    gradient.addColorStop(0.65, 'rgba(88,225,210,.22)');
+    gradient.addColorStop(1, 'rgba(184,243,107,.02)');
+    ctx.fillStyle = gradient;
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.arc(0, 0, radius, angle - 1.15, angle + 1.15);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = '#baf9ef';
+    ctx.lineWidth = 5 - progress * 3;
+    ctx.beginPath();
+    ctx.arc(0, 0, radius * 0.9, angle - 1.05, angle + 1.05);
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(88,225,210,.4)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(0, 0, radius * 0.68, angle - 1.1, angle + 1.1);
+    ctx.stroke();
+    ctx.restore();
+  }
+
   function drawPlayer() {
     const p = player;
     if (p.invuln > 0 && Math.floor(elapsed * 18) % 2 === 0 && state === 'playing') ctx.globalAlpha = 0.5;
@@ -1653,15 +1822,18 @@
     const facing = Math.cos(p.angle) >= 0 ? 1 : -1;
     ctx.translate(0, bob);
     if (p.dashTimer > 0) ctx.scale(1.08, 0.94);
+    if (p.hitFlash > 0) ctx.rotate(Math.sin(elapsed * 45) * p.hitFlash * 0.08);
 
+    const scarfWave = Math.sin(elapsed * 8) * 3 + (p.moving ? Math.sin(elapsed * 18) * 3 : 0);
     ctx.fillStyle = '#111e27';
-    ctx.fillRect(-facing * 22 - 5, -13, 12, 26);
+    ctx.fillRect(-facing * 24 - 6, -14, 13, 28);
     ctx.fillStyle = '#304a52';
-    ctx.fillRect(-facing * 21 - 4, -12, 9, 22);
+    ctx.fillRect(-facing * 23 - 5, -13, 10, 24);
     ctx.fillStyle = '#58e1d2';
-    ctx.fillRect(-facing * 21 - 4, 4, 9, 4);
+    ctx.fillRect(-facing * 23 - 5, 3, 10, 4);
     ctx.fillStyle = '#172a33';
-    ctx.fillRect(-facing * 24 - 5, 8 + Math.sin(elapsed * 10) * 2, 8, 5);
+    ctx.fillRect(-facing * 26 - 6, 9 + scarfWave, 9, 6);
+    ctx.fillRect(-facing * 21 - 5, 5 - scarfWave * 0.5, 7, 5);
 
     ctx.fillStyle = '#07121b';
     ctx.fillRect(-13, -16, 26, 34);
@@ -1711,8 +1883,9 @@
     ctx.fillRect(facing === 1 ? -8 : -2, -24, 10, 10);
     ctx.fillStyle = '#d6b58f';
     ctx.fillRect(facing === 1 ? 2 : -8, -21, 6, 6);
-    ctx.fillStyle = '#0c2029';
-    ctx.fillRect(facing === 1 ? 5 : -6, -20, 3, 3);
+    const blink = Math.sin(elapsed * 0.8) > 0.988;
+    ctx.fillStyle = blink ? '#d6b58f' : '#0c2029';
+    ctx.fillRect(facing === 1 ? 5 : -6, -20, 3, blink ? 1 : 3);
     ctx.fillStyle = '#58e1d2';
     ctx.fillRect(facing === 1 ? 1 : -10, -27, 10, 6);
     ctx.fillStyle = '#bff9ed';
@@ -1723,45 +1896,7 @@
     ctx.fillStyle = '#ff9466';
     ctx.fillRect(-facing * 10 - 3, -25, 6, 3);
 
-    ctx.save();
-    ctx.translate(0, -5);
-    ctx.rotate(p.angle);
-    ctx.fillStyle = '#07121b';
-    ctx.fillRect(-10, -8, 18, 15);
-    ctx.fillRect(-3, -9, 34, 17);
-    ctx.fillRect(28, -6, 23, 12);
-    ctx.fillRect(47, -7, 9, 14);
-    ctx.fillStyle = '#334f5b';
-    ctx.fillRect(-7, -6, 15, 11);
-    ctx.fillRect(0, -7, 29, 13);
-    ctx.fillRect(30, -4, 21, 8);
-    ctx.fillStyle = '#496671';
-    ctx.fillRect(2, -7, 21, 4);
-    ctx.fillRect(33, -4, 15, 3);
-    ctx.fillStyle = '#182d36';
-    ctx.fillRect(8, 4, 10, 10);
-    ctx.fillRect(13, 11, 7, 5);
-    ctx.fillStyle = '#58e1d2';
-    ctx.fillRect(10, -4, 12, 5);
-    ctx.fillRect(15, 5, 5, 6);
-    ctx.fillStyle = '#b8f36b';
-    ctx.fillRect(23, -3, 5, 3);
-    ctx.fillRect(48, -4, 6, 8);
-    ctx.fillStyle = '#d8ffb0';
-    ctx.fillRect(51, -2, 3, 4);
-    ctx.fillStyle = '#78929a';
-    ctx.fillRect(37, -5, 3, 2);
-    ctx.fillRect(42, -5, 3, 2);
-    if (p.muzzle > 0) {
-      ctx.fillStyle = 'rgba(184,243,107,.28)';
-      ctx.fillRect(55, -11, 20, 21);
-      ctx.fillStyle = '#efffcf';
-      ctx.fillRect(54, -6, 17, 11);
-      ctx.fillStyle = '#b8f36b';
-      ctx.fillRect(57, -2, 21, 4);
-      ctx.fillRect(61, -7, 10, 14);
-    }
-    ctx.restore();
+    drawHeldWeapon(p);
 
     if (p.hitFlash > 0) {
       ctx.globalAlpha = p.hitFlash * 4;
@@ -1770,6 +1905,130 @@
     }
     ctx.restore();
     ctx.globalAlpha = 1;
+  }
+
+  function drawHeldWeapon(p) {
+    const weapon = getCurrentWeapon();
+    ctx.save();
+    ctx.translate(0, -5);
+    ctx.rotate(p.angle);
+    ctx.translate(-p.muzzle * 90, 0);
+    if (weapon.type === 'melee') {
+      if (p.meleeTimer > 0) ctx.rotate((1 - p.meleeTimer / 0.24 - 0.5) * 2.1);
+      else ctx.rotate(-0.55);
+      ctx.fillStyle = '#07121b';
+      ctx.fillRect(-7, -5, 20, 10);
+      ctx.fillStyle = '#263d48';
+      ctx.fillRect(-4, -4, 15, 8);
+      ctx.fillStyle = '#58e1d2';
+      ctx.fillRect(7, -10, 6, 20);
+      ctx.fillStyle = '#b8f36b';
+      ctx.fillRect(12, -8, 5, 16);
+      ctx.fillStyle = '#d9fff2';
+      ctx.fillRect(17, -5, 30, 10);
+      ctx.fillRect(43, -3, 10, 6);
+      ctx.fillStyle = '#58e1d2';
+      ctx.fillRect(20, -3, 26, 3);
+      ctx.fillStyle = '#ffc36b';
+      ctx.fillRect(-8, -7, 5, 14);
+      if (p.meleeTimer > 0) {
+        ctx.fillStyle = 'rgba(184,243,107,.25)';
+        ctx.fillRect(45, -12, 22, 24);
+        ctx.fillStyle = '#efffcf';
+        ctx.fillRect(49, -3, 23, 6);
+      }
+      ctx.restore();
+      return;
+    }
+
+    const id = player.weapons[player.currentWeapon];
+    ctx.fillStyle = '#07121b';
+    if (id === 'rail') {
+      ctx.fillRect(-12, -7, 20, 14);
+      ctx.fillRect(-2, -8, 48, 14);
+      ctx.fillRect(42, -5, 34, 9);
+      ctx.fillRect(74, -6, 8, 11);
+      ctx.fillStyle = '#334f5b';
+      ctx.fillRect(-9, -5, 16, 10);
+      ctx.fillRect(0, -6, 43, 11);
+      ctx.fillStyle = '#617581';
+      ctx.fillRect(7, -7, 30, 3);
+      ctx.fillStyle = '#a99aff';
+      ctx.fillRect(15, -3, 22, 4);
+      ctx.fillRect(48, -3, 24, 3);
+      ctx.fillStyle = '#e2d8ff';
+      ctx.fillRect(76, -3, 4, 5);
+      ctx.fillStyle = '#182d36';
+      ctx.fillRect(8, 4, 9, 10);
+    } else if (id === 'scatter') {
+      ctx.fillRect(-10, -9, 20, 17);
+      ctx.fillRect(-2, -10, 36, 19);
+      ctx.fillRect(31, -8, 28, 8);
+      ctx.fillRect(31, 2, 28, 8);
+      ctx.fillStyle = '#5c4335';
+      ctx.fillRect(-7, -7, 16, 13);
+      ctx.fillRect(0, -8, 31, 15);
+      ctx.fillStyle = '#ffc36b';
+      ctx.fillRect(12, -5, 14, 5);
+      ctx.fillStyle = '#a66b47';
+      ctx.fillRect(34, -6, 22, 4);
+      ctx.fillRect(34, 4, 22, 4);
+      ctx.fillStyle = '#fff0b0';
+      ctx.fillRect(55, -6, 5, 4);
+      ctx.fillRect(55, 4, 5, 4);
+      ctx.fillStyle = '#182d36';
+      ctx.fillRect(7, 5, 9, 10);
+    } else if (id === 'smg') {
+      ctx.fillRect(-8, -8, 17, 15);
+      ctx.fillRect(-1, -9, 30, 17);
+      ctx.fillRect(26, -6, 19, 11);
+      ctx.fillStyle = '#2f5b50';
+      ctx.fillRect(-5, -6, 14, 11);
+      ctx.fillRect(1, -7, 25, 13);
+      ctx.fillStyle = '#65e3b1';
+      ctx.fillRect(10, -4, 11, 4);
+      ctx.fillStyle = '#1c3c35';
+      ctx.fillRect(8, 5, 8, 12);
+      ctx.fillRect(17, 4, 6, 8);
+      ctx.fillStyle = '#d9ffe9';
+      ctx.fillRect(42, -3, 4, 5);
+    } else {
+      ctx.fillRect(-10, -8, 18, 15);
+      ctx.fillRect(-3, -9, 34, 17);
+      ctx.fillRect(28, -6, 23, 12);
+      ctx.fillRect(47, -7, 9, 14);
+      ctx.fillStyle = '#334f5b';
+      ctx.fillRect(-7, -6, 15, 11);
+      ctx.fillRect(0, -7, 29, 13);
+      ctx.fillRect(30, -4, 21, 8);
+      ctx.fillStyle = '#496671';
+      ctx.fillRect(2, -7, 21, 4);
+      ctx.fillRect(33, -4, 15, 3);
+      ctx.fillStyle = '#182d36';
+      ctx.fillRect(8, 4, 10, 10);
+      ctx.fillRect(13, 11, 7, 5);
+      ctx.fillStyle = '#58e1d2';
+      ctx.fillRect(10, -4, 12, 5);
+      ctx.fillRect(15, 5, 5, 6);
+      ctx.fillStyle = '#b8f36b';
+      ctx.fillRect(23, -3, 5, 3);
+      ctx.fillRect(48, -4, 6, 8);
+      ctx.fillStyle = '#d8ffb0';
+      ctx.fillRect(51, -2, 3, 4);
+      ctx.fillStyle = '#78929a';
+      ctx.fillRect(37, -5, 3, 2);
+      ctx.fillRect(42, -5, 3, 2);
+    }
+    if (p.muzzle > 0) {
+      ctx.fillStyle = `${weapon.color}55`;
+      ctx.fillRect(52, -12, 22, 23);
+      ctx.fillStyle = '#f4ffdc';
+      ctx.fillRect(52, -6, 18, 11);
+      ctx.fillStyle = weapon.color;
+      ctx.fillRect(55, -2, 22, 4);
+      ctx.fillRect(59, -7, 10, 14);
+    }
+    ctx.restore();
   }
 
   function drawEnemies() {
@@ -1817,24 +2076,34 @@
     ctx.fill();
     if (hit) color = '#ffffff';
     if (type === 'slime') {
-      const squish = Math.sin(time * 5) * 0.08;
+      const cycle = Math.sin(time * 5.5);
+      const squish = cycle * 0.09;
+      ctx.translate(0, -Math.max(0, cycle) * 9);
       ctx.scale(1 + squish, 1 - squish);
       ctx.fillStyle = '#0a1b16';
-      ctx.fillRect(-17, -10, 34, 24);
-      ctx.fillRect(-12, -15, 24, 32);
+      ctx.fillRect(-18, -10, 36, 24);
+      ctx.fillRect(-12, -16, 24, 33);
       ctx.fillStyle = color;
-      ctx.fillRect(-14, -9, 28, 20);
-      ctx.fillRect(-10, -13, 20, 26);
+      ctx.fillRect(-15, -9, 30, 21);
+      ctx.fillRect(-10, -14, 20, 28);
       ctx.fillStyle = '#b9ee83';
-      ctx.fillRect(-9, -10, 8, 4);
+      ctx.fillRect(-10, -11, 9, 4);
+      ctx.fillRect(-13, -7, 4, 7);
+      ctx.fillStyle = '#6aae4c';
+      ctx.fillRect(7, 4, 7, 5);
+      const lookX = Math.cos(angle) * 1.5;
+      const lookY = Math.sin(angle) * 1.2;
       ctx.fillStyle = '#11231b';
-      ctx.fillRect(-7, -2, 4, 5);
-      ctx.fillRect(5, -2, 4, 5);
+      ctx.fillRect(-7 + lookX, -2 + lookY, 5, 6);
+      ctx.fillRect(4 + lookX, -2 + lookY, 5, 6);
       ctx.fillStyle = '#efffdc';
-      ctx.fillRect(-6, -2, 2, 2);
-      ctx.fillRect(6, -2, 2, 2);
+      ctx.fillRect(-6 + lookX, -2 + lookY, 2, 2);
+      ctx.fillRect(5 + lookX, -2 + lookY, 2, 2);
+      ctx.fillStyle = '#315b31';
+      ctx.fillRect(-2, 5, 5, 2);
     } else if (type === 'bat') {
       const flap = Math.sin(time * 15) * 7;
+      ctx.rotate(Math.sin(time * 7) * 0.08);
       ctx.fillStyle = '#1a1229';
       ctx.fillRect(-22, -7 - flap, 12, 14 + flap);
       ctx.fillRect(10, -7 - flap, 12, 14 + flap);
@@ -1843,6 +2112,9 @@
       ctx.fillStyle = color;
       ctx.fillRect(-19, -5 - flap, 10, 10 + flap);
       ctx.fillRect(9, -5 - flap, 10, 10 + flap);
+      ctx.fillStyle = '#d7b9ff';
+      ctx.fillRect(-18, -4 - flap, 7, 3);
+      ctx.fillRect(11, -4 - flap, 7, 3);
       ctx.fillStyle = '#241935';
       ctx.fillRect(-10, -12, 20, 24);
       ctx.fillStyle = color;
@@ -1854,27 +2126,45 @@
       ctx.fillRect(3, -4, 3, 3);
     } else if (type === 'gunner') {
       const face = Math.cos(angle) >= 0 ? 1 : -1;
+      const step = Math.sin(time * 9) * 2;
+      const recoil = enemy?.muzzle > 0 ? -3 : 0;
       ctx.fillStyle = '#25171b';
       ctx.fillRect(-13, -16, 26, 31);
       ctx.fillStyle = color;
       ctx.fillRect(-10, -13, 20, 20);
       ctx.fillStyle = '#ffd19b';
       ctx.fillRect(-7, -12, 14, 7);
+      ctx.fillStyle = '#b9654e';
+      ctx.fillRect(-9, -11, 5, 13);
       ctx.fillStyle = '#391d24';
-      ctx.fillRect(-11, 6, 8, 10);
-      ctx.fillRect(3, 6, 8, 10);
+      ctx.fillRect(-11, 6 + step, 8, 10 - step);
+      ctx.fillRect(3, 6 - step, 8, 10 + step);
       ctx.fillStyle = '#ffe48a';
       ctx.fillRect(face === 1 ? 1 : -7, -7, 7, 4);
+      ctx.fillStyle = '#fff3c4';
+      ctx.fillRect(face === 1 ? 4 : -5, -7, 3, 2);
       ctx.save();
       ctx.rotate(angle);
+      ctx.translate(recoil, 0);
       ctx.fillStyle = '#25171b';
-      ctx.fillRect(3, -3, 24, 7);
+      ctx.fillRect(3, -4, 26, 8);
       ctx.fillStyle = '#9a4e45';
-      ctx.fillRect(5, -2, 20, 4);
+      ctx.fillRect(5, -3, 21, 5);
+      ctx.fillStyle = '#e6a06d';
+      ctx.fillRect(12, -2, 9, 2);
+      if (enemy?.muzzle > 0) {
+        ctx.fillStyle = '#fff0b0';
+        ctx.fillRect(27, -6, 12, 11);
+        ctx.fillStyle = '#ff9466';
+        ctx.fillRect(30, -2, 13, 4);
+      }
       ctx.restore();
     } else if (type === 'charger') {
       const face = Math.cos(angle) >= 0 ? 1 : -1;
       const windup = enemy?.chargeState === 'windup';
+      const charging = enemy?.chargeState === 'charge';
+      if (windup) ctx.translate(Math.sin(time * 38) * 2, 0);
+      const leg = charging ? Math.sin(time * 24) * 4 : Math.sin(time * 6) * 1.5;
       ctx.fillStyle = '#2d2017';
       ctx.fillRect(-22, -12, 43, 25);
       ctx.fillRect(-17, -18, 29, 36);
@@ -1885,8 +2175,11 @@
       ctx.fillRect(face === 1 ? 6 : -18, -14, 10, 5);
       ctx.fillRect(face === 1 ? 14 : -20, -17, 4, 9);
       ctx.fillStyle = '#4a3022';
-      ctx.fillRect(-14, 8, 7, 9);
-      ctx.fillRect(7, 8, 7, 9);
+      ctx.fillRect(-14, 8, 7, 9 + leg);
+      ctx.fillRect(7, 8, 7, 9 - leg);
+      ctx.fillStyle = '#e59b54';
+      ctx.fillRect(-12, -13, 15, 4);
+      ctx.fillRect(-16, -7, 5, 12);
       ctx.fillStyle = '#2d2017';
       ctx.fillRect(face === 1 ? 9 : -6, -4, 5, 5);
       ctx.fillStyle = '#ff6e64';
@@ -1907,12 +2200,22 @@
       ctx.fillRect(-37, -37, 74, 74);
       ctx.fillStyle = color;
       ctx.fillRect(-30, -31, 60, 58);
+      ctx.fillStyle = '#9b5b88';
+      ctx.fillRect(-28, -29, 56, 6);
+      ctx.fillRect(-30, -23, 6, 39);
+      ctx.fillStyle = '#d88cae';
+      ctx.fillRect(-22, -28, 12, 3);
       ctx.fillStyle = '#6e3e65';
       ctx.fillRect(-25, -27, 50, 17);
       ctx.fillStyle = '#21192f';
       ctx.fillRect(-34, 10, 68, 17);
       ctx.fillStyle = '#ffe994';
       ctx.fillRect(-13, -14 + pulse, 26, 22);
+      ctx.strokeStyle = 'rgba(255,233,148,.45)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, -3 + pulse, 21 + Math.sin(time * 5) * 2, 0, TAU);
+      ctx.stroke();
       ctx.fillStyle = '#fff7da';
       ctx.fillRect(-8, -10 + pulse, 16, 13);
       ctx.fillStyle = '#ff6e9d';
@@ -1943,7 +2246,7 @@
     ctx.lineCap = 'square';
     for (const bullet of bullets) {
       ctx.save();
-      ctx.strokeStyle = bullet.critical ? '#ffe38a' : '#b8f36b';
+      ctx.strokeStyle = bullet.critical ? '#ffe38a' : (bullet.color || '#b8f36b');
       ctx.lineWidth = bullet.critical ? 5 : 3;
       ctx.shadowColor = ctx.strokeStyle;
       ctx.shadowBlur = 10;
@@ -1992,6 +2295,23 @@
         ctx.fillRect(-4, -6, 8, 12);
         ctx.fillStyle = '#fff0a8';
         ctx.fillRect(-2, -4, 3, 7);
+      } else if (drop.type === 'weapon') {
+        const weapon = WEAPONS[drop.weaponId];
+        ctx.rotate(Math.sin(drop.phase) * 0.12);
+        ctx.fillStyle = 'rgba(88,225,210,.13)';
+        ctx.fillRect(-19, -19, 38, 38);
+        ctx.fillStyle = '#10252c';
+        ctx.fillRect(-14, -14, 28, 28);
+        ctx.strokeStyle = weapon?.color || '#58e1d2';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(-13, -13, 26, 26);
+        ctx.fillStyle = weapon?.color || '#58e1d2';
+        ctx.font = 'bold 18px monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(weapon?.icon || '✦', 0, 1);
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'alphabetic';
       } else {
         ctx.fillStyle = 'rgba(100,230,160,.12)';
         ctx.fillRect(-11, -11, 22, 22);
@@ -2142,6 +2462,11 @@
     canvas.setPointerCapture?.(event.pointerId);
   });
   window.addEventListener('pointerup', () => { mouse.down = false; });
+  canvas.addEventListener('wheel', (event) => {
+    if (state !== 'playing') return;
+    event.preventDefault();
+    switchWeapon();
+  }, { passive: false });
   canvas.addEventListener('contextmenu', (event) => event.preventDefault());
 
   window.addEventListener('keydown', (event) => {
@@ -2149,6 +2474,7 @@
     if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' ', 'j'].includes(key)) event.preventDefault();
     keys.add(key);
     if (key === ' ' && !event.repeat) dash();
+    if (key === 'q' && !event.repeat) switchWeapon();
     if ((key === 'escape' || key === 'p') && !event.repeat && !$('guideModal').classList.contains('hidden')) {
       closeGuide();
       return;
@@ -2206,6 +2532,8 @@
   $('touchFire').addEventListener('pointerup', () => { touch.firing = false; });
   $('touchFire').addEventListener('pointercancel', () => { touch.firing = false; });
   $('touchDash').addEventListener('pointerdown', dash);
+  $('touchSwitch').addEventListener('pointerdown', switchWeapon);
+  $('hudWeaponSwitch').addEventListener('click', switchWeapon);
 
   $('startBtn').addEventListener('click', startGame);
   $('againBtn').addEventListener('click', startGame);
@@ -2267,6 +2595,13 @@
       const key = element.dataset.layoutKey;
       const position = buttonLayout[key] || DEFAULT_BUTTON_LAYOUT[key];
       if (!position) return;
+      if (position.custom === false) {
+        element.style.removeProperty('left');
+        element.style.removeProperty('top');
+        element.style.removeProperty('right');
+        element.style.removeProperty('bottom');
+        return;
+      }
       const marginX = Math.min(0.2, (element.offsetWidth || 70) / 2 / Math.max(1, rect.width) + 0.01);
       const marginY = Math.min(0.2, (element.offsetHeight || 50) / 2 / Math.max(1, rect.height) + 0.01);
       element.style.left = `${clamp(position.x, marginX, 1 - marginX) * 100}%`;
