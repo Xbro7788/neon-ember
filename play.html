@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#080d16" />
+  <title>霓虹余烬 · 像素肉鸽</title>
+  <link rel="stylesheet" href="styles.css?v=1.3.2" />
+</head>
+<body>
+  <div class="ambient ambient-one"></div>
+  <div class="ambient ambient-two"></div>
+
+  <div class="app menu-mode">
+    <header class="topbar">
+      <a class="brand" href="#" aria-label="霓虹余烬首页">
+        <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
+        <span class="brand-copy"><strong>霓虹余烬</strong><small>NEON EMBER</small></span>
+      </a>
+      <div class="topbar-center">
+        <span class="live-dot"></span>
+        <span>本地冒险模式</span>
+        <span class="topbar-divider"></span>
+        <span class="version">BUILD 0.2</span>
+      </div>
+      <div class="topbar-actions">
+        <button class="icon-button hidden" id="updateBtn" aria-label="检查游戏更新" title="检查更新">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M6.1 8a7 7 0 0 1 11.6-2L20 8M4 16l2.3 2A7 7 0 0 0 18 16"/></svg>
+        </button>
+        <button class="dashboard-button" id="dashboardBtn" aria-label="打开冒险详情">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/></svg>
+          <span>冒险详情</span>
+        </button>
+        <button class="icon-button" id="soundBtn" aria-label="关闭音效" title="音效开关">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4V5Z"/><path class="sound-waves" d="M15 9a4 4 0 0 1 0 6m3-9a8 8 0 0 1 0 12"/></svg>
+        </button>
+        <button class="icon-button" id="pauseBtn" aria-label="暂停游戏" title="暂停 / Esc">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M16 5v14"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <main class="layout">
+      <aside class="side-panel left-panel">
+        <section class="panel hero-panel">
+          <div class="panel-heading"><span>冒险者</span><span class="tiny-tag">LV.<b id="heroLevel">01</b></span></div>
+          <div class="hero-profile">
+            <div class="portrait-frame"><canvas id="portrait" width="96" height="96"></canvas><span class="portrait-glow"></span></div>
+            <div><h2>烬火游侠</h2><p>高机动 · 脉冲射击</p></div>
+          </div>
+          <div class="vital-label"><span>生命值</span><strong><span id="hpText">100</span><small> / <span id="maxHpText">100</span></small></strong></div>
+          <div class="health-track"><div id="healthBar"></div><span class="health-segments"></span></div>
+          <div class="dash-row">
+            <div class="dash-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m13 3-7 10h6l-1 8 7-11h-6l1-7Z"/></svg></div>
+            <div><span>相位闪避</span><small><kbd>SPACE</kbd> 冲刺并短暂无敌</small></div>
+            <div class="dash-meter" id="dashMeter">READY</div>
+          </div>
+        </section>
+
+        <section class="panel">
+          <div class="panel-heading"><span>本局属性</span><span class="muted-label">RUN STATS</span></div>
+          <div class="stat-grid">
+            <div class="stat"><span>攻击力</span><strong id="damageStat">18</strong></div>
+            <div class="stat"><span>射速</span><strong id="rateStat">4.5<small>/s</small></strong></div>
+            <div class="stat"><span>暴击率</span><strong id="critStat">10<small>%</small></strong></div>
+            <div class="stat"><span>护甲</span><strong id="armorStat">0</strong></div>
+          </div>
+        </section>
+
+        <section class="panel equipment-panel">
+          <div class="panel-heading"><span>当前装备</span><span class="rarity-dot"></span></div>
+          <div class="weapon-row">
+            <div class="weapon-icon"><canvas id="weaponPreview" width="120" height="56" aria-label="当前武器预览"></canvas></div>
+            <div><h3 id="weaponName">脉冲步枪</h3><p id="weaponDesc">稳定连射 · 无限弹药</p></div>
+          </div>
+          <div class="weapon-slots"><span id="weaponSlot0">I · 脉冲步枪</span><span id="weaponSlot1">II · 相位刃</span></div>
+          <div class="mod-slots"><span class="filled">I</span><span class="filled">II</span><span class="filled">III</span><span class="empty">+</span></div>
+        </section>
+
+        <div class="run-summary">
+          <div><span>击败敌人</span><strong id="killCount">0</strong></div>
+          <div><span>收集余烬</span><strong class="ember-text" id="coinCount">0</strong></div>
+        </div>
+      </aside>
+
+      <section class="game-column">
+        <div class="stage-frame" id="stageFrame">
+          <div class="stage-topline">
+            <div class="room-label"><span class="room-number" id="roomNumber">01</span><div><small>当前区域</small><strong id="roomName">余烬前哨</strong></div></div>
+            <div class="wave-label"><span class="wave-pip"></span><span id="waveText">等待出发</span></div>
+          </div>
+
+          <div class="canvas-wrap" id="canvasWrap">
+            <canvas id="gameCanvas" width="960" height="600" aria-label="霓虹余烬游戏区域"></canvas>
+
+            <div class="combat-hud" aria-label="战斗状态">
+              <div class="hud-vitals">
+                <div class="hud-health-label"><span>HP</span><strong><span id="hudHpText">100</span><small> / <span id="hudMaxHpText">100</span></small></strong></div>
+                <div class="hud-health-track"><div id="hudHealthBar"></div><span></span></div>
+                <div class="hud-dash" id="hudDash"><span>↯</span><b id="hudDashText">闪避就绪</b></div>
+              </div>
+              <div class="hud-resources"><span class="hud-coin">◆ <b id="hudCoinCount">0</b></span><span class="hud-kill">× <b id="hudKillCount">0</b></span></div>
+              <button class="hud-weapon" id="hudWeaponSwitch" aria-label="切换武器"><span id="hudWeaponIcon">✦</span><span id="hudWeaponName">脉冲步枪</span><kbd>Q</kbd></button>
+            </div>
+            <div class="interact-prompt hidden" id="interactPrompt"><kbd>E</kbd><span><b id="interactWeaponName">拾取武器</b></span></div>
+
+            <div class="boss-health hidden" id="bossHealth"><div><span id="bossName">棱镜守卫</span><b id="bossPhase">PHASE 1</b></div><div class="boss-health-track"><i id="bossHealthBar"></i></div></div>
+            <div class="charge-meter hidden" id="chargeMeter"><span>蓄力</span><div><i id="chargeBar"></i></div><b id="chargeText">0%</b></div>
+
+            <div class="menu-screen" id="menuScreen">
+              <div class="menu-content">
+                <div class="eyebrow"><span></span> PIXEL ROGUELITE <span></span></div>
+                <h1>霓虹<span>余烬</span></h1>
+                <p class="menu-subtitle">深入失控遗迹，让每一次死亡都成为下一次的力量。</p>
+                <div class="menu-features"><span>随机地牢</span><i></i><span>三选一强化</span><i></i><span>史诗 Boss</span></div>
+                <button class="primary-button" id="startBtn"><span class="button-spark">✦</span><span>开始冒险</span><small>ENTER</small></button>
+                <button class="continue-button hidden" id="continueBtn"><span>继续冒险</span><small id="continueSummary">第 1 章 · 房间 1</small></button>
+                <button class="text-button" id="guideBtn">初次到来？查看操作指南 <span>→</span></button>
+                <div class="best-run"><span>历史最佳</span><strong id="bestScore">0</strong><span>分</span></div>
+              </div>
+            </div>
+
+            <div class="overlay hidden" id="upgradeScreen">
+              <div class="upgrade-content">
+                <div class="eyebrow">ROOM CLEARED</div>
+                <h2 id="upgradeTitle">余烬回应了你</h2>
+                <p id="upgradeSubtitle">选择一项强化，继续向遗迹深处前进。</p>
+                <div class="upgrade-cards" id="upgradeCards"></div>
+                <small class="keyboard-hint">按 <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> 快速选择</small>
+              </div>
+            </div>
+
+            <div class="overlay hidden" id="shopScreen">
+              <div class="shop-content">
+                <div class="eyebrow">TRAVELING MERCHANT</div>
+                <h2>旅行商人</h2>
+                <p>“余烬不花掉，可不会自己变强。”</p>
+                <div class="shop-wallet"><span>持有余烬</span><strong>◆ <b id="shopCoins">0</b></strong></div>
+                <div class="shop-offers" id="shopOffers"></div>
+                <button class="primary-button" id="leaveShopBtn">结束交易 · 开启传送门</button>
+              </div>
+            </div>
+
+            <div class="overlay hidden" id="specialScreen">
+              <div class="special-content">
+                <div class="eyebrow" id="specialEyebrow">SPECIAL EVENT</div>
+                <h2 id="specialTitle">特殊玩法</h2>
+                <p id="specialSubtitle">选择你的奖励。</p>
+                <div class="special-wallet"><span>持有余烬</span><strong>◆ <b id="specialCoins">0</b></strong></div>
+                <div id="specialBody"></div>
+                <button class="primary-button" id="leaveSpecialBtn">离开 · 开启传送门</button>
+              </div>
+            </div>
+
+            <div class="overlay hidden" id="pauseScreen">
+              <div class="pause-card">
+                <span class="pause-symbol">Ⅱ</span>
+                <h2>冒险暂停</h2>
+                <p>休息一下，余烬会等你回来。</p>
+                <button class="primary-button" id="resumeBtn">继续冒险</button>
+                <button class="text-button" id="pauseLayoutBtn">自定义按钮布局</button>
+                <button class="text-button" id="saveExitBtn">保存并退出</button>
+                <button class="text-button" id="restartBtn">重新开始本局</button>
+              </div>
+            </div>
+
+            <div class="overlay hidden" id="endScreen">
+              <div class="end-card">
+                <div class="end-emblem" id="endEmblem">✦</div>
+                <div class="eyebrow" id="endEyebrow">RUN COMPLETE</div>
+                <h2 id="endTitle">遗迹已征服</h2>
+                <p id="endSubtitle">你让熄灭的余烬再次燃烧。</p>
+                <div class="end-stats"><div><span>最终得分</span><strong id="finalScore">0</strong></div><div><span>击败敌人</span><strong id="finalKills">0</strong></div><div><span>到达区域</span><strong id="finalRoom">0</strong></div></div>
+                <button class="primary-button" id="againBtn">再次深入</button>
+              </div>
+            </div>
+
+            <div class="toast" id="toast" role="status" aria-live="polite"></div>
+            <div class="room-banner hidden" id="roomBanner"><small>DEPTH 0<span id="bannerDepth">1</span></small><strong id="bannerName">余烬前哨</strong><span></span></div>
+
+            <div class="touch-controls" id="touchControls">
+              <div class="joystick" id="joystick" data-layout-key="joystick" data-label="移动摇杆"><span id="joystickKnob"></span></div>
+              <button class="touch-dash" id="touchDash" data-layout-key="dash" data-label="闪避" aria-label="闪避">↯</button>
+              <button class="touch-switch" id="touchSwitch" data-layout-key="switch" data-label="换枪" aria-label="切换武器">Q</button>
+              <button class="touch-interact" id="touchInteract" data-layout-key="interact" data-label="拾取" aria-label="拾取武器">E</button>
+              <button class="touch-fire" id="touchFire" data-layout-key="fire" data-label="射击" aria-label="射击"><span>◎</span></button>
+            </div>
+
+            <div class="floating-actions" id="floatingActions" aria-label="游戏功能">
+              <button class="float-action" id="floatMenuBtn" data-layout-key="menu" data-label="功能菜单" aria-label="展开游戏功能" aria-expanded="false">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/></svg>
+              </button>
+              <div class="float-action-group" id="floatActionGroup">
+                <button class="float-action hidden" id="floatUpdateBtn" aria-label="检查游戏更新">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M6.1 8a7 7 0 0 1 11.6-2L20 8M4 16l2.3 2A7 7 0 0 0 18 16"/></svg>
+                </button>
+                <button class="float-action" id="floatDashboardBtn" aria-label="打开冒险详情">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/></svg>
+                </button>
+                <button class="float-action" id="floatSoundBtn" aria-label="关闭音效">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4V5Z"/><path class="sound-waves" d="M15 9a4 4 0 0 1 0 6m3-9a8 8 0 0 1 0 12"/></svg>
+                </button>
+                <button class="float-action" id="floatPauseBtn" aria-label="暂停游戏">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M16 5v14"/></svg>
+                </button>
+                <button class="float-action" id="floatLayoutBtn" aria-label="自定义按钮布局">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 17h16"/><circle cx="9" cy="7" r="2"/><circle cx="15" cy="17" r="2"/></svg>
+                </button>
+              </div>
+            </div>
+
+            <div class="layout-screen hidden" id="layoutScreen">
+              <div class="layout-card">
+                <div><h2>按钮布局</h2><p>拖动按钮到舒适的位置，松手自动保存。</p></div>
+                <div class="layout-actions"><button class="text-button" id="resetLayoutBtn">恢复默认</button><button class="primary-button" id="doneLayoutBtn">完成</button></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="stage-footer">
+            <div class="control-hints"><span><kbd>WASD</kbd> 移动</span><span><kbd>鼠标</kbd> 瞄准 / 射击</span><span><kbd>SPACE</kbd> 闪避</span></div>
+            <div class="fps-label"><span></span><b id="fpsLabel">60</b> FPS</div>
+          </div>
+        </div>
+        <div class="below-stage"><span class="status-dot"></span><span id="gameStatus">系统就绪 · 等待冒险者接入</span><span class="build-label">SEED <b id="seedLabel">------</b></span></div>
+      </section>
+
+      <aside class="side-panel right-panel">
+        <section class="panel map-panel">
+          <div class="panel-heading"><span>遗迹深度</span><span class="muted-label">EXPEDITION</span></div>
+          <div class="depth-progress"><span id="depthProgress" style="width:16.66%"></span></div>
+          <div class="map-track" id="mapTrack"></div>
+          <div class="map-caption"><span id="depthText">1 / 10 房间</span><span>核心室</span></div>
+        </section>
+
+        <section class="panel modifier-panel">
+          <div class="panel-heading"><span>区域异变</span><span class="modifier-icon">◇</span></div>
+          <div class="modifier-visual"><span class="modifier-orbit orbit-one"></span><span class="modifier-orbit orbit-two"></span><span class="modifier-core">✦</span></div>
+          <h3 id="modifierName">不稳定的余烬</h3>
+          <p id="modifierDesc">敌人被击败后有几率掉落治疗核心。</p>
+        </section>
+
+        <section class="panel log-panel">
+          <div class="panel-heading"><span>冒险记录</span><span class="live-dot small"></span></div>
+          <div class="event-log" id="eventLog">
+            <div><time>00:00</time><span>遗迹信号已连接...</span></div>
+          </div>
+        </section>
+
+        <section class="panel objective-panel">
+          <div class="panel-heading"><span>当前目标</span><span class="objective-check">○</span></div>
+          <p id="objectiveText">消灭当前区域的全部敌人</p>
+          <div class="enemy-counter"><span>剩余威胁</span><strong><b id="enemyCount">0</b> <small>/ <span id="enemyTotal">0</span></small></strong></div>
+        </section>
+      </aside>
+    </main>
+
+    <footer class="site-footer"><span>独立像素实验作品 · 灵感源自经典地牢射击</span><span>保持移动，保持燃烧。</span></footer>
+  </div>
+
+  <div class="drawer-backdrop hidden" id="drawerBackdrop"></div>
+  <aside class="dashboard-drawer hidden" id="dashboardDrawer" aria-label="冒险详情" aria-hidden="true">
+    <div class="drawer-header"><div><small>EXPEDITION DATA</small><h2>冒险详情</h2></div><button class="modal-close" id="closeDashboard" aria-label="关闭冒险详情">×</button></div>
+    <div class="drawer-content"></div>
+  </aside>
+
+  <div class="modal hidden" id="guideModal" role="dialog" aria-modal="true" aria-labelledby="guideTitle">
+    <div class="guide-card">
+      <button class="modal-close" id="closeGuide" aria-label="关闭操作指南">×</button>
+      <div class="eyebrow">FIELD MANUAL</div>
+      <h2 id="guideTitle">冒险者手册</h2>
+      <div class="guide-grid">
+        <div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd><h3>移动与探索</h3><p>方向键同样可用。武器、宝箱、商人和传送门都需按 E 或点触控按钮确认。</p></div>
+        <div><kbd>鼠标左键</kbd><h3>瞄准与射击</h3><p>按住鼠标持续开火，也可按 J 射击。手机端自动瞄准最近敌人。</p></div>
+        <div><kbd>SPACE</kbd><h3>相位闪避</h3><p>冲刺期间无敌，可穿过子弹。冷却 2.4 秒。</p></div>
+        <div><kbd>ESC</kbd><h3>暂停与布局</h3><p>暂停后可自定义按钮位置；手机端拖动摇杆、射击和闪避按钮即可保存。</p></div>
+      </div>
+      <div class="guide-tip"><span>✦</span><p><strong>游侠建议</strong> 近战会反弹前方弹幕；获得「弹幕净化」后可清除周围剩余子弹。穿云弩需要按住蓄力、松开射击。</p></div>
+      <button class="primary-button" id="gotItBtn">明白了，开始冒险</button>
+    </div>
+  </div>
+
+  <script src="game.js?v=1.3.2"></script>
+</body>
+</html>
