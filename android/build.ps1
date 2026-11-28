@@ -43,10 +43,11 @@ Invoke-AndroidCommand (Join-Path $BuildTools 'zipalign.exe') @('-f', '4', $unsig
 Invoke-AndroidCommand (Join-Path $BuildTools 'apksigner.bat') @('sign', '--ks', $Keystore, '--ks-key-alias', $Alias,
     '--ks-pass', 'env:VAULT_KEYSTORE_PASSWORD', '--out', $apk, $aligned)
 Invoke-AndroidCommand (Join-Path $BuildTools 'apksigner.bat') @('verify', '--verbose', '--print-certs', $apk)
-[ordered]@{
+$manifest = [ordered]@{
     versionCode = $VersionCode
     versionName = $VersionName
     apk = [IO.Path]::GetFileName($apk)
     sha256 = (Get-FileHash -LiteralPath $apk -Algorithm SHA256).Hash.ToLowerInvariant()
-} | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $output 'update.json') -Encoding utf8
+} | ConvertTo-Json
+[IO.File]::WriteAllText((Join-Path $output 'update.json'), $manifest, (New-Object System.Text.UTF8Encoding($false)))
 Write-Output $apk
