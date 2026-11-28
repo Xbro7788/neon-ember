@@ -40,6 +40,18 @@
       { ...BASE_ROOMS[3], name: '旅行驿站', floor: '#241f1a', tile: '#332b24', accent: '#ffc36b' },
       { ...BASE_ROOMS[8], name: '镜面王座', floor: '#1c1930', tile: '#292542', accent: '#c69aff' },
       { ...BASE_ROOMS[9], name: '虚空棱镜', floor: '#130f20', tile: '#1d1830', accent: '#ff7aa8' }
+    ],
+    [
+      { ...BASE_ROOMS[0], name: '星骸沙海', floor: '#241d2d', tile: '#30263b', accent: '#ffc36b', style: 'astral' },
+      { ...BASE_ROOMS[5], name: '沉钟图书馆', floor: '#1c2033', tile: '#272b40', accent: '#8fb7ff', doubleShot: true, style: 'astral' },
+      { ...BASE_ROOMS[2], name: '日冕宝库', floor: '#2b211d', tile: '#3a2d25', accent: '#ffd36b', style: 'astral' },
+      { ...BASE_ROOMS[3], name: '星尘驿站', floor: '#242032', tile: '#302a3e', accent: '#c69aff', style: 'astral' },
+      { name: '熔星重铸殿', type: 'forge', waves: 0, label: '重铸房', modifier: '熔星熔炉', desc: '投入当前武器，以更高概率重铸为高品质武器。', floor: '#2b1c1c', tile: '#3b2724', accent: '#ff9466', style: 'astral' },
+      { ...BASE_ROOMS[1], name: '彗尾温室', floor: '#182833', tile: '#213844', accent: '#65e3b1', style: 'astral' },
+      { ...BASE_ROOMS[4], name: '黄铜兵营', floor: '#2b251c', tile: '#3b3225', accent: '#ffb36b', style: 'astral' },
+      { ...BASE_ROOMS[6], name: '蚀日王座', floor: '#2c1b27', tile: '#3c2432', accent: '#ff756c', style: 'astral' },
+      { ...BASE_ROOMS[8], name: '天穹回廊', floor: '#1b1b34', tile: '#272747', accent: '#a99aff', doubleShot: true, style: 'astral' },
+      { ...BASE_ROOMS[9], name: '星蚀守望者', floor: '#160f24', tile: '#241834', accent: '#ff7aa8', style: 'astral' }
     ]
   ];
   let ROOMS = ROOM_CHAPTERS[0];
@@ -51,7 +63,18 @@
     { id: 'fortress', label: '堡垒出口' }, { id: 'open', label: '开阔战场' }
   ];
   const COMBAT_ROOM_TYPES = new Set(['combat', 'elite', 'trap', 'boss']);
-  const SPECIAL_ROOM_TYPES = new Set(['shop', 'carnival', 'lottery', 'wheel', 'blackmarket']);
+  const SPECIAL_ROOM_TYPES = new Set(['shop', 'carnival', 'lottery', 'wheel', 'blackmarket', 'forge']);
+  const RARITIES = [
+    { id: 'common', name: '白色', color: '#e7f1e9', mult: 1 },
+    { id: 'green', name: '绿色', color: '#7fe08a', mult: 1.12 },
+    { id: 'blue', name: '蓝色', color: '#63a8ff', mult: 1.26 },
+    { id: 'gold', name: '金色', color: '#ffc36b', mult: 1.44 },
+    { id: 'red', name: '红色', color: '#ff6377', mult: 1.7 }
+  ];
+  const REFORGE_ODDS = [
+    [62, 25, 9, 3, 1], [35, 34, 20, 8, 3], [18, 32, 30, 14, 6], [6, 16, 30, 32, 16], [0, 8, 22, 32, 38]
+  ];
+  const isBossType = (type) => type === 'boss' || type === 'boss2' || type === 'boss3';
 
   const ROOM_EVENTS = [
     { id: 'lucky', name: '幸运回路', desc: '本房间暴击率提升 15%。', color: '#ffd36b', weight: 10 },
@@ -103,7 +126,13 @@
     sword: { name: '相位刃', short: '相位刃', icon: '†', type: 'melee', damage: 44, rate: 1.8, range: 104, arc: 1.18, color: '#58e1d2' },
     hammer: { name: '震地重锤', short: '重锤', icon: '⬟', type: 'melee', damage: 72, rate: 0.9, range: 126, arc: 1.0, shockwave: 88, color: '#ffb36b' },
     spear: { name: '破阵长枪', short: '长枪', icon: '↑', type: 'melee', damage: 34, rate: 2.1, range: 158, arc: 0.5, thrust: true, color: '#65e3b1' },
-    blades: { name: '双生刃', short: '双刃', icon: '⋈', type: 'melee', damage: 24, rate: 3.4, range: 96, arc: 1.55, color: '#ff7aa8' }
+    blades: { name: '双生刃', short: '双刃', icon: '⋈', type: 'melee', damage: 24, rate: 3.4, range: 96, arc: 1.55, color: '#ff7aa8' },
+    frost: { name: '霜脊霰弹枪', short: '霜脊', icon: '❄', type: 'ranged', damage: 13, rate: 1.45, pellets: 7, spread: 0.42, speed: 610, pierce: 0, color: '#8fd8ff' },
+    carbine: { name: '陨星卡宾枪', short: '陨星', icon: '✧', type: 'ranged', damage: 27, rate: 5.2, pellets: 1, spread: 0.025, speed: 980, pierce: 1, color: '#ffd36b' },
+    flame: { name: '日冕喷火器', short: '日冕', icon: '♨', type: 'ranged', damage: 7, rate: 12, pellets: 1, spread: 0.18, speed: 390, pierce: 0, color: '#ff9466' },
+    scythe: { name: '星蚀镰', short: '星蚀镰', icon: '☾', type: 'melee', damage: 62, rate: 1.35, range: 142, arc: 1.7, color: '#c69aff' },
+    gauntlets: { name: '裂星拳套', short: '裂星', icon: '✊', type: 'melee', damage: 19, rate: 5.2, range: 78, arc: 0.9, color: '#ffb36b' },
+    chakram: { name: '回旋星刃', short: '星刃', icon: '◎', type: 'ranged', damage: 31, rate: 1.8, pellets: 1, spread: 0, speed: 560, pierce: 5, returning: true, color: '#65e3b1' }
   };
   const RANDOM_WEAPON_IDS = Object.keys(WEAPONS).filter((id) => id !== 'pulse');
 
@@ -196,13 +225,36 @@
       dashCooldown: 2.4, dashTimer: 0, dashCooldownLeft: 0,
       dashX: 0, dashY: -1, invuln: 0, fireTimer: 0, muzzle: 0,
       lifesteal: 0, magnet: 70, explosive: 0, regen: 0, regenTimer: 8,
-      weapons: ['pulse', 'sword'], currentWeapon: 0, switchTimer: 0,
+      weapons: ['pulse', 'sword'], weaponQualities: ['common', 'common'], currentWeapon: 0, switchTimer: 0,
       meleeTimer: 0, meleeAngle: 0, weaponMastery: 1, projectileBonus: 0,
       meleeRadius: 104, meleeEcho: 0, switchBoost: 0, stepTimer: 0,
       moveX: 0, moveY: 0, landingTimer: 0, switchPose: 0,
       chargeTimer: 0, charging: false, burstQueue: [],
       moving: false, hitFlash: 0
     };
+  }
+
+  function rarityIndex(rarity) {
+    const index = RARITIES.findIndex((item) => item.id === rarity);
+    return index < 0 ? 0 : index;
+  }
+
+  function getWeaponRarity(slot = player.currentWeapon) {
+    return player.weaponQualities?.[slot] || 'common';
+  }
+
+  function rarityInfo(rarity) {
+    return RARITIES[rarityIndex(rarity)];
+  }
+
+  function randomWeaponRarity(inputRarity = 'common') {
+    const odds = REFORGE_ODDS[rarityIndex(inputRarity)];
+    let roll = Math.random() * 100;
+    for (let i = 0; i < odds.length; i++) {
+      roll -= odds[i];
+      if (roll < 0) return RARITIES[i].id;
+    }
+    return 'common';
   }
 
   function getCurrentWeapon() {
@@ -212,10 +264,14 @@
   function getWeaponStats() {
     const weapon = getCurrentWeapon();
     const boost = player.switchTimer > 0 ? 1 + player.switchBoost : 1;
+    const quality = rarityInfo(getWeaponRarity());
     return {
       ...weapon,
       id: player.weapons[player.currentWeapon],
-      damage: weapon.damage * (player.damage / 18) * player.weaponMastery * (roomEvent?.id === 'augmented' ? 1.15 : 1),
+      rarity: quality.id,
+      rarityName: quality.name,
+      rarityColor: quality.color,
+      damage: weapon.damage * quality.mult * (player.damage / 18) * player.weaponMastery * (roomEvent?.id === 'augmented' ? 1.15 : 1),
       rate: weapon.rate * (player.fireRate / 4.5) * boost,
       pellets: weapon.type === 'melee' ? 1 : weapon.pellets + player.multishot - 1 + player.projectileBonus,
       spread: weapon.spread || 0,
@@ -242,9 +298,9 @@
   function saveGame() {
     if (state !== 'playing' && state !== 'paused') return;
     const data = {
-      version: 1, chapter, room, seed, kills, coins, score, runTime, upgradeCount,
+      version: 2, chapter, room, seed, kills, coins, score, runTime, upgradeCount,
       upgradeLevels: { ...upgradeLevels },
-      player: { ...player, weapons: [...player.weapons], dashTimer: 0, meleeTimer: 0, invuln: 0 }
+      player: { ...player, weapons: [...player.weapons], weaponQualities: [...(player.weaponQualities || ['common', 'common'])], dashTimer: 0, meleeTimer: 0, invuln: 0 }
     };
     try { localStorage.setItem(SAVE_STORAGE_KEY, JSON.stringify(data)); } catch (_) {}
     updateContinueButton();
@@ -268,7 +324,11 @@
     runTime = save.runTime || 0;
     upgradeCount = save.upgradeCount || 0;
     upgradeLevels = save.upgradeLevels || {};
-    player = Object.assign(createPlayer(), save.player, { weapons: [...(save.player.weapons || ['pulse', 'sword'])], dashTimer: 0, meleeTimer: 0, invuln: 0, charging: false, chargeTimer: 0, burstQueue: [] });
+    player = Object.assign(createPlayer(), save.player, {
+      weapons: [...(save.player.weapons || ['pulse', 'sword'])],
+      weaponQualities: [...(save.player.weaponQualities || save.player.weapons?.map(() => 'common') || ['common', 'common'])],
+      dashTimer: 0, meleeTimer: 0, invuln: 0, charging: false, chargeTimer: 0, burstQueue: []
+    });
     initAudio();
     collapseFloatMenu();
     document.querySelector('.app').classList.remove('menu-mode');
@@ -491,6 +551,7 @@
     if (roomType === 'carnival') toast('集会开放 · 商人、抽奖机与幸运转盘');
     if (roomType === 'lottery') toast('靠近超级抽奖机，试试手气');
     if (roomType === 'blackmarket') toast('靠近黑商，谨慎交易');
+    if (roomType === 'forge') toast('靠近熔星熔炉，投入武器进行重铸');
     $('gameStatus').textContent = COMBAT_ROOM_TYPES.has(roomType) ? '战斗进行中 · 保持移动' : roomType === 'treasure' ? '探索房间 · 靠近古老宝箱' : SPECIAL_ROOM_TYPES.has(roomType) ? '安全区域 · 选择特殊玩法' : '安全区域 · 靠近篝火休整';
     updateUI();
     saveTimer = 0;
@@ -524,6 +585,7 @@
     if (roomType === 'wheel') return [{ type: 'wheel', key: 'wheel', x: 480, y: 185 }];
     if (roomType === 'blackmarket') return [{ type: 'blackmarket', key: 'blackmarket', x: 480, y: 185 }];
     if (roomType === 'shop') return [{ type: 'shop', key: 'shop', x: 480, y: 185 }];
+    if (roomType === 'forge') return [{ type: 'forge', key: 'forge', x: 480, y: 185 }];
     return [];
   }
 
@@ -602,7 +664,9 @@
       assassin: { r: 16, hp: 46, speed: 88, damage: 11, color: '#ff7aa8' },
       turret: { r: 20, hp: 72, speed: 0, damage: 10, color: '#ffc36b' },
       orbiter: { r: 18, hp: 64, speed: 92, damage: 9, color: '#58e1d2' },
-      boss: { r: 50, hp: 1680, speed: 58, damage: 28, color: '#ff6e9d' }
+      boss: { r: 50, hp: 1680, speed: 58, damage: 28, color: '#ff6e9d' },
+      boss2: { r: 52, hp: 2450, speed: 62, damage: 32, color: '#c69aff' },
+      boss3: { r: 58, hp: 3400, speed: 66, damage: 36, color: '#ffc36b' }
     };
     const def = definitions[type];
     const elite = roomType === 'elite' || (roomEvent?.id === 'veteran' && Math.random() < 0.38);
@@ -636,7 +700,7 @@
   function spawnWave() {
     const queue = [];
     if (roomType === 'boss') {
-      queue.push('boss');
+      queue.push(chapter === 1 ? 'boss' : chapter === 2 ? 'boss2' : 'boss3');
     } else {
       const count = 4 + Math.ceil(room * 1.15) + (roomType === 'elite' ? 2 : 0) + Math.floor(Math.random() * 2);
       const pool = room === 1 ? ['slime', 'slime', 'bat']
@@ -840,8 +904,8 @@
       px: player.x, py: player.y,
       vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed,
       r: critical ? 4 : 3, damage: stats.damage * (critical ? 2 : 1),
-      life: stats.speed > 1000 ? 1.35 : 1.15, pierce: stats.pierce, critical, hitIds: new Set(), color: stats.color,
-      explosive: stats.explosive || 0, weaponId: stats.id
+      life: stats.id === 'flame' ? 0.42 : stats.speed > 1000 ? 1.35 : 1.15, pierce: stats.pierce, critical, hitIds: new Set(), color: stats.color,
+      explosive: stats.explosive || 0, weaponId: stats.id, returning: Boolean(stats.returning), returned: false
     });
   }
 
@@ -880,14 +944,18 @@
     const ratio = clamp(player.chargeTimer / stats.charge, 0.15, 1);
     const critical = Math.random() < player.crit + (roomEvent?.id === 'lucky' ? 0.15 : 0);
     const speed = stats.speed * (0.75 + ratio * 0.35);
-    bullets.push({
-      x: player.x + Math.cos(player.angle) * 52,
-      y: player.y + Math.sin(player.angle) * 52,
-      px: player.x, py: player.y,
-      vx: Math.cos(player.angle) * speed, vy: Math.sin(player.angle) * speed,
-      r: critical ? 4 : 3, damage: stats.damage * (0.45 + ratio * 0.95) * (critical ? 2 : 1),
-      life: 1.35, pierce: stats.pierce + Math.floor(ratio * 2), critical, hitIds: new Set(), color: stats.color
-    });
+    const count = Math.max(1, stats.pellets);
+    for (let i = 0; i < count; i++) {
+      const angle = player.angle + (i - (count - 1) / 2) * 0.085;
+      bullets.push({
+        x: player.x + Math.cos(angle) * 52,
+        y: player.y + Math.sin(angle) * 52,
+        px: player.x, py: player.y,
+        vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed,
+        r: critical ? 4 : 3, damage: stats.damage * (0.45 + ratio * 0.95) * (critical ? 2 : 1),
+        life: 1.35, pierce: stats.pierce + Math.floor(ratio * 2), critical, hitIds: new Set(), color: stats.color
+      });
+    }
     player.charging = false;
     player.chargeTimer = 0;
     player.burstQueue = [];
@@ -963,13 +1031,17 @@
       const pos = spawnPosition();
       enemies.push(makeEnemy(type, pos.x, pos.y));
       enemySpawned++;
-      spawnTimer = (type === 'boss' ? 1.2 : random(0.3, 0.55)) * (roomEvent?.id === 'rapid' ? 0.72 : 1);
-      burst(pos.x, pos.y, '#ff7a82', type === 'boss' ? 30 : 10, type === 'boss' ? 150 : 70);
+      spawnTimer = (isBossType(type) ? 1.2 : random(0.3, 0.55)) * (roomEvent?.id === 'rapid' ? 0.72 : 1);
+      burst(pos.x, pos.y, '#ff7a82', isBossType(type) ? 30 : 10, isBossType(type) ? 150 : 70);
     }
   }
 
   function updateEnemies(dt) {
     for (const enemy of enemies) {
+      if (enemy.dead) {
+        enemy.deathTimer = Math.max(0, (enemy.deathTimer || 0) - dt);
+        continue;
+      }
       enemy.spawnTime = Math.max(0, enemy.spawnTime - dt);
       enemy.hitFlash = Math.max(0, enemy.hitFlash - dt);
       enemy.muzzle = Math.max(0, enemy.muzzle - dt);
@@ -1119,8 +1191,9 @@
           fireEnemyBullet(enemy, enemy.angle + 0.12, 225, enemy.damage * 0.7, { color: '#58e1d2' });
           enemy.attackTimer = random(1.35, 1.8);
         }
-      } else if (enemy.type === 'boss') {
+      } else if (isBossType(enemy.type)) {
         const enraged = enemy.hp < enemy.maxHp * 0.5;
+        const bossTier = enemy.type === 'boss3' ? 3 : enemy.type === 'boss2' ? 2 : 1;
         if (enemy.chargeState === 'windup') {
           enemy.chargeTime -= dt;
           if (enemy.chargeTime <= 0) {
@@ -1142,20 +1215,31 @@
           enemy.x += dx / d * enemy.speed * direction * dt;
           enemy.y += dy / d * enemy.speed * direction * dt;
           if (enemy.attackTimer <= 0) {
-            const pattern = enemy.attackIndex++ % 4;
+            const pattern = enemy.attackIndex++ % (bossTier === 3 ? 5 : 4);
             if (pattern === 0) {
-              const count = enraged ? 20 : 14;
-              const offset = enemy.phase * 0.7;
-              for (let i = 0; i < count; i++) fireEnemyBullet(enemy, offset + i * TAU / count, enraged ? 205 : 180, 12);
-              for (let i = -1; i <= 1; i++) fireEnemyBullet(enemy, enemy.angle + i * 0.18, 300, 14);
+              const count = (enraged ? 20 : 14) + (bossTier - 1) * 2;
+              const offset = enemy.phase * (0.7 + bossTier * 0.12);
+              for (let i = 0; i < count; i++) fireEnemyBullet(enemy, offset + i * TAU / count, (enraged ? 205 : 180) + bossTier * 12, 12 + bossTier * 2, { color: enemy.color });
+              for (let i = -1; i <= 1; i++) fireEnemyBullet(enemy, enemy.angle + i * 0.18, 300, 14, { color: enemy.color });
             } else if (pattern === 1) {
-              for (let i = -3; i <= 3; i++) fireEnemyBullet(enemy, enemy.angle + i * 0.14, 330, 15);
-              for (let i = 0; i < 6; i++) fireEnemyBullet(enemy, i * TAU / 6 + enemy.phase, 155, 9);
+              const count = bossTier === 3 ? 9 : 7;
+              for (let i = -(count - 1) / 2; i <= (count - 1) / 2; i++) fireEnemyBullet(enemy, enemy.angle + i * 0.14, 330, 15, { color: enemy.color });
+              for (let i = 0; i < 6 + bossTier * 2; i++) fireEnemyBullet(enemy, i * TAU / (6 + bossTier * 2) + enemy.phase, 155, 9, { color: enemy.color });
             } else if (pattern === 2) {
-              for (let ring = 0; ring < 3; ring++) {
-                const count = 10 + ring * 2;
-                for (let i = 0; i < count; i++) fireEnemyBullet(enemy, i * TAU / count + enemy.phase * (ring % 2 ? -1 : 1) + ring * 0.2, 165 + ring * 22, 10);
+              const rings = 2 + bossTier;
+              for (let ring = 0; ring < rings; ring++) {
+                const count = 10 + ring * 2 + bossTier * 2;
+                for (let i = 0; i < count; i++) fireEnemyBullet(enemy, i * TAU / count + enemy.phase * (ring % 2 ? -1 : 1) + ring * 0.2, 165 + ring * 22, 10, { color: enemy.color });
               }
+            } else if (pattern === 4) {
+              for (let i = 0; i < 12; i++) {
+                const angle = i * TAU / 12 + enemy.phase * 0.4;
+                const targetX = clamp(player.x + Math.cos(angle) * random(80, 240), 55, W - 55);
+                const targetY = clamp(player.y + Math.sin(angle) * random(80, 200), 55, H - 55);
+                hazards.push({ x: targetX, y: targetY, r: 48, timer: 1.15, max: 1.15, hit: false });
+              }
+              for (let i = -2; i <= 2; i++) fireEnemyBullet(enemy, enemy.angle + i * 0.12, 390, 18, { color: '#ffc36b' });
+              toast('星蚀守望者唤醒了日冕');
             } else {
               const minionCount = enraged ? 3 : 2;
               for (let i = 0; i < minionCount; i++) {
@@ -1203,8 +1287,8 @@
       y: enemy.y + Math.sin(angle) * (enemy.r + 7),
       px: enemy.x, py: enemy.y,
       vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed,
-      r: enemy.type === 'boss' ? 5 : 4, damage, life: 4,
-      color: options.color || (enemy.type === 'boss' ? '#ff6e9d' : '#ff9466'),
+      r: isBossType(enemy.type) ? 5 : 4, damage, life: 4,
+      color: options.color || (isBossType(enemy.type) ? enemy.color : '#ff9466'),
       poison: Boolean(options.poison)
     });
   }
@@ -1217,6 +1301,19 @@
       bullet.x += bullet.vx * dt;
       bullet.y += bullet.vy * dt;
       bullet.life -= dt;
+      if (bullet.returning && !bullet.returned && bullet.life < 0.42) {
+        const angle = Math.atan2(player.y - bullet.y, player.x - bullet.x);
+        const speed = 720;
+        bullet.vx = Math.cos(angle) * speed;
+        bullet.vy = Math.sin(angle) * speed;
+        bullet.returned = true;
+        bullet.life = 1.4;
+        bullet.color = '#b8f36b';
+      }
+      if (bullet.returned && distance(bullet, player) < 24) {
+        bullets.splice(i, 1);
+        continue;
+      }
       if (bullet.life <= 0 || bullet.x < 15 || bullet.x > W - 15 || bullet.y < 15 || bullet.y > H - 15 || hitsObstacle(bullet, bullet.r)) {
         if (bullet.explosive) explode(bullet.x, bullet.y, bullet.explosive, bullet.damage * 0.65, 'player');
         addParticle(bullet.x, bullet.y, bullet.color || '#b8f36b', 0.16, 2, random(-20, 20), random(-20, 20));
@@ -1294,16 +1391,17 @@
     enemy.dead = true;
     kills++;
     const bounty = roomEvent?.id === 'bounty' ? 2 : 1;
-    score += (enemy.type === 'boss' ? 2500 : Math.round(enemy.maxHp * 1.5)) * bounty;
-    burst(enemy.x, enemy.y, enemy.color, enemy.type === 'boss' ? 55 : 14, enemy.type === 'boss' ? 250 : 115);
-    screenShake = Math.max(screenShake, enemy.type === 'boss' ? 12 : roomEvent?.id === 'volatile' ? 2 : 0);
+    const bossKill = isBossType(enemy.type);
+    score += (bossKill ? 2500 * chapter : Math.round(enemy.maxHp * 1.5)) * bounty;
+    burst(enemy.x, enemy.y, enemy.color, bossKill ? 55 : 14, bossKill ? 250 : 115);
+    screenShake = Math.max(screenShake, bossKill ? 12 : roomEvent?.id === 'volatile' ? 2 : 0);
     sound('kill');
-    const coinCount = (enemy.type === 'boss' ? 15 : Math.floor(random(1, 4)) + (roomEvent?.id === 'generous' ? 2 : 0));
+    const coinCount = (bossKill ? 22 : Math.floor(random(1, 4)) + (roomEvent?.id === 'generous' ? 2 : 0));
     for (let i = 0; i < coinCount; i++) {
-      drops.push({ type: 'coin', x: enemy.x, y: enemy.y, vx: random(-85, 85), vy: random(-85, 85), value: bounty, life: 14, phase: random(0, TAU) });
+      drops.push({ type: 'coin', x: enemy.x + random(-24, 24), y: enemy.y + random(-24, 24), vx: random(-130, 130), vy: random(-130, 130), value: bounty, life: 45, phase: random(0, TAU) });
     }
-    if (Math.random() < (room === 1 ? 0.2 : 0.09)) {
-      drops.push({ type: 'heal', x: enemy.x + 12, y: enemy.y, vx: random(-40, 40), vy: random(-40, 40), value: 12, life: 14, phase: random(0, TAU) });
+    if (bossKill || Math.random() < (room === 1 ? 0.2 : 0.09)) {
+      drops.push({ type: 'heal', x: enemy.x + 12, y: enemy.y, vx: random(-50, 50), vy: random(-50, 50), value: bossKill ? 30 : 12, life: 45, phase: random(0, TAU) });
     }
     if (player.lifesteal > 0 && player.hp < player.maxHp) {
       const healed = Math.min(Math.round(player.lifesteal), player.maxHp - player.hp);
@@ -1312,11 +1410,14 @@
       addParticle(player.x, player.y - 10, '#8ee6a5', 0.3, 3, 0, -25);
     }
     if (player.explosive > 0) explode(enemy.x, enemy.y, 70 + player.explosive * 22, player.damage * 0.45 * player.explosive, 'player');
-    if (roomEvent?.id === 'volatile' && enemy.type !== 'boss' && explosionDepth < 3) explode(enemy.x, enemy.y, 72, 14, 'volatile');
-    if (enemy.type === 'boss') {
-      coins += 30 * bounty;
-      dropWeapon(enemy.x, enemy.y, 'rail');
-      toast('棱镜核心已碎裂');
+    if (roomEvent?.id === 'volatile' && !isBossType(enemy.type) && explosionDepth < 3) explode(enemy.x, enemy.y, 72, 14, 'volatile');
+    if (bossKill) {
+      coins += 45 * chapter * bounty;
+      enemy.deathTimer = 3.2;
+      enemy.deathDuration = 3.2;
+      dropWeapon(enemy.x - 42, enemy.y + 12, chapter === 1 ? 'rail' : chapter === 2 ? 'frost' : 'scythe', chapter === 3 ? 'gold' : 'blue');
+      dropWeapon(enemy.x + 42, enemy.y + 12, chapter === 1 ? 'rocket' : chapter === 2 ? 'carbine' : 'chakram', chapter === 3 ? 'gold' : 'blue');
+      toast('核心已碎裂 · 拾取战利品后进入传送门');
     }
   }
 
@@ -1358,9 +1459,9 @@
       burst(prop.x, prop.y, '#c9955e', 18, 120);
       sound('kill');
       for (let i = 0; i < Math.floor(random(2, 5)); i++) {
-        drops.push({ type: 'coin', x: prop.x, y: prop.y, vx: random(-90, 90), vy: random(-90, 90), value: 1, life: 12, phase: random(0, TAU) });
+        drops.push({ type: 'coin', x: prop.x, y: prop.y, vx: random(-90, 90), vy: random(-90, 90), value: 1, life: 35, phase: random(0, TAU) });
       }
-      if (Math.random() < 0.22) drops.push({ type: 'heal', x: prop.x, y: prop.y, vx: 0, vy: -30, value: 10, life: 12, phase: 0 });
+      if (Math.random() < 0.22) drops.push({ type: 'heal', x: prop.x, y: prop.y, vx: 0, vy: -30, value: 10, life: 35, phase: 0 });
       if (Math.random() < 0.3) dropWeapon(prop.x + 12, prop.y - 8);
     } else if (prop.type === 'barrel') {
       explode(prop.x, prop.y, 105, 34, 'barrel');
@@ -1418,24 +1519,36 @@
     }
   }
 
-  function equipWeapon(weaponId) {
+  function equipWeapon(weaponId, quality = 'common') {
     const weapon = WEAPONS[weaponId];
     if (!weapon) return;
-    if (player.weapons.includes(weaponId)) {
-      score += 120;
-      toast(`重复武器已转化为余烬 · ${weapon.name}`);
+    player.weaponQualities ||= ['common', 'common'];
+    const existing = player.weapons.indexOf(weaponId);
+    if (existing >= 0) {
+      if (rarityIndex(quality) > rarityIndex(player.weaponQualities[existing])) {
+        player.weaponQualities[existing] = quality;
+        player.currentWeapon = existing;
+        toast(`${weapon.name} 已提升为${rarityInfo(quality).name}品质`);
+      } else {
+        coins += 8 + rarityIndex(quality) * 5;
+        score += 120;
+        toast(`重复武器已转化为余烬 · ${weapon.name}`);
+      }
+      updateUI();
       return;
     }
     let slot;
     let replaced = false;
     if (player.weapons.length < 2) {
       player.weapons.push(weaponId);
+      player.weaponQualities.push(quality);
       slot = player.weapons.length - 1;
     } else {
       slot = player.currentWeapon;
       replaced = true;
-      dropWeapon(player.x + Math.cos(player.angle + Math.PI / 2) * 58, player.y + Math.sin(player.angle + Math.PI / 2) * 58, player.weapons[slot]);
+      dropWeapon(player.x + Math.cos(player.angle + Math.PI / 2) * 58, player.y + Math.sin(player.angle + Math.PI / 2) * 58, player.weapons[slot], player.weaponQualities[slot]);
       player.weapons[slot] = weaponId;
+      player.weaponQualities[slot] = quality;
     }
     player.currentWeapon = slot;
     player.switchTimer = 1.5;
@@ -1444,8 +1557,8 @@
     player.charging = false;
     player.chargeTimer = 0;
     player.burstQueue = [];
-    toast(`${replaced ? '已替换' : '拾取'} · ${weapon.name}`);
-    addLog(`武器更新：${weapon.name}`);
+    toast(`${replaced ? '已替换' : '拾取'} · ${rarityInfo(quality).name} ${weapon.name}`);
+    addLog(`武器更新：${rarityInfo(quality).name} ${weapon.name}`);
     updateUI();
   }
 
@@ -1463,12 +1576,12 @@
   function getInteractionTarget() {
     if (state !== 'playing') return null;
     const drop = findNearestWeaponDrop();
-    if (drop) return { kind: 'weapon', label: `拾取 · ${WEAPONS[drop.weaponId]?.name || '武器'}`, drop };
-    if (exitOpen && Math.hypot(player.x - exitPos.x, player.y - exitPos.y) < 62) return { kind: 'exit', label: '进入传送门' };
+    if (drop) return { kind: 'weapon', label: `拾取 · ${rarityInfo(drop.quality).name} ${WEAPONS[drop.weaponId]?.name || '武器'}`, drop };
+    if (exitOpen && Math.hypot(player.x - exitPos.x, player.y - exitPos.y) < 62) return { kind: 'exit', label: roomType === 'boss' ? '收束核心 · 完成章节' : '进入传送门' };
     if (SPECIAL_ROOM_TYPES.has(roomType)) {
       const station = findNearestSpecialStation();
       if (station) {
-        const labels = { shop: '与旅行商人交易', lottery: '使用超级抽奖机', wheel: '转动幸运大转盘', blackmarket: '与黑商交易' };
+        const labels = { shop: '与旅行商人交易', lottery: '使用超级抽奖机', wheel: '转动幸运大转盘', blackmarket: '与黑商交易', forge: '使用熔星熔炉重铸' };
         return { kind: 'special', label: labels[station.type], station };
       }
     }
@@ -1483,10 +1596,11 @@
     if (!target) return;
     if (target.kind === 'weapon') {
       drops.splice(drops.indexOf(target.drop), 1);
-      equipWeapon(target.drop.weaponId);
+      equipWeapon(target.drop.weaponId, target.drop.quality);
     } else if (target.kind === 'exit') {
       interactionUsed = true;
-      finishRoom();
+      if (roomType === 'boss') completeChapter();
+      else finishRoom();
     } else if (target.kind === 'special') {
       usedStations.add(target.station.key);
       if (target.station.type === 'shop') openShop();
@@ -1518,8 +1632,9 @@
     if (target) $('interactWeaponName').textContent = target.label;
   }
 
-  function dropWeapon(x, y, weaponId = choice(RANDOM_WEAPON_IDS)) {
-    drops.push({ type: 'weapon', weaponId, x: clamp(x, 35, W - 35), y: clamp(y, 35, H - 35), vx: random(-150, 150), vy: random(-150, 150), pickupDelay: 1.1, life: 22, phase: random(0, TAU) });
+  function dropWeapon(x, y, weaponId = choice(RANDOM_WEAPON_IDS), quality = null) {
+    quality ||= randomWeaponRarity('common');
+    drops.push({ type: 'weapon', weaponId, quality, x: clamp(x, 35, W - 35), y: clamp(y, 35, H - 35), vx: random(-150, 150), vy: random(-150, 150), pickupDelay: 1.1, life: 60, phase: random(0, TAU) });
   }
 
   function addParticle(x, y, color, life = 0.4, size = 3, vx = 0, vy = 0) {
@@ -1617,7 +1732,7 @@
     eventTimer -= dt;
     if (eventTimer <= 0) {
       eventTimer = random(5, 7);
-      drops.push({ type: 'heal', x: random(80, W - 80), y: random(90, H - 90), vx: 0, vy: -20, value: 10, life: 12, phase: 0 });
+      drops.push({ type: 'heal', x: random(80, W - 80), y: random(90, H - 90), vx: 0, vy: -20, value: 10, life: 35, phase: 0 });
       toast('治愈孢子成熟了');
     }
   }
@@ -1643,13 +1758,17 @@
   function openExit() {
     if (roomCleared) return;
     roomCleared = true;
-    if (roomType === 'boss') {
-      completeChapter();
-      return;
-    }
     exitOpen = true;
     score += 450 + wave * 50 + (roomType === 'elite' ? 250 : 0);
     sound('clear');
+    if (roomType === 'boss') {
+      setExitPosition();
+      toast('Boss 正在退场 · 先拾取战利品，再进入传送门');
+      $('gameStatus').textContent = '核心已碎裂 · 自由拾取 · 前往传送门';
+      addLog('Boss 核心碎裂，传送门已开启');
+      updateUI();
+      return;
+    }
     toast('传送门已开启 · 前往发光出口');
     $('gameStatus').textContent = COMBAT_ROOM_TYPES.has(roomType) ? '房间已肃清 · 进入传送门' : '房间事件已完成 · 进入传送门';
     const clearMessage = COMBAT_ROOM_TYPES.has(roomType) ? `${ROOMS[room - 1].label}已肃清` : `${ROOMS[room - 1].label}事件已完成`;
@@ -1681,7 +1800,8 @@
     const titles = {
       lottery: ['SUPER LOTTERY', '超级抽奖机', '花费 10 余烬，三枚转灯会为你选出奖励。'],
       wheel: ['LUCKY WHEEL', '幸运大转盘', '免费转动一次，命运正在等你。'],
-      blackmarket: ['BLACK MARKET', '黑商', '“强大的东西，总要付出一点代价。”']
+      blackmarket: ['BLACK MARKET', '黑商', '“强大的东西，总要付出一点代价。”'],
+      forge: ['STAR FORGE', '熔星重铸', '投入当前武器，随机换取另一把武器。品质越高，高品质概率越高。']
     };
     $('specialEyebrow').textContent = titles[type][0];
     $('specialTitle').textContent = titles[type][1];
@@ -1706,6 +1826,16 @@
     } else if (activeSpecial.type === 'wheel') {
       body.innerHTML = `<div class="wheel-stage" id="wheelStage"><div class="wheel-pointer"></div><div class="lucky-wheel" id="luckyWheel">${['◆','✦','†','♥','≋','✹'].map((icon, index) => `<span class="wheel-segment" style="transform:translate(-50%,-50%) rotate(${index * 60}deg) translateY(calc(var(--wheel-radius, 52px) * -1)) rotate(${-index * 60}deg)">${icon}</span>`).join('')}<div class="wheel-hub">✦</div></div></div><button class="primary-button" id="spinWheelBtn">免费转动</button><div class="special-result" id="specialResult"></div>`;
       $('spinWheelBtn').addEventListener('click', spinWheel);
+    } else if (activeSpecial.type === 'forge') {
+      const slot = player.currentWeapon;
+      const weaponId = player.weapons[slot];
+      const quality = getWeaponRarity(slot);
+      const odds = REFORGE_ODDS[rarityIndex(quality)];
+      body.innerHTML = `<div class="forge-panel"><div class="forge-weapon"><canvas id="forgePreview" width="180" height="72"></canvas><div><small>投入武器 · ${rarityInfo(quality).name}</small><h3>${WEAPONS[weaponId].name}</h3><p>品质加成 ×${rarityInfo(quality).mult.toFixed(2)}</p></div></div><div class="forge-odds">${RARITIES.map((rarity, index) => `<span style="--odds-color:${rarity.color}"><i></i>${rarity.name} ${odds[index]}%</span>`).join('')}</div><p class="forge-warning">纯随机重铸 · 没有同级保底 · 不会获得投入的同一把武器</p><button class="primary-button" id="reforgeBtn">确认重铸</button><div class="special-result" id="specialResult"></div></div>`;
+      const preview = $('forgePreview').getContext('2d');
+      preview.imageSmoothingEnabled = false;
+      drawWeaponTexture(preview, weaponId, 90, 36, 1.05, -0.08);
+      $('reforgeBtn').addEventListener('click', reforgeWeapon);
     } else {
       const offers = [
         { icon: '†', name: '血色武器', desc: '失去 20 HP，随机获得一把武器并提升 8% 伤害。', cost: '20 HP' },
@@ -1725,7 +1855,8 @@
     const roll = Math.random();
     if (roll < 0.3) {
       const weaponId = choice(RANDOM_WEAPON_IDS);
-      return { kind: 'weapon', weaponId, text: `获得武器 · ${WEAPONS[weaponId].name}` };
+      const quality = Math.random() < 0.12 ? 'blue' : Math.random() < 0.35 ? 'green' : 'common';
+      return { kind: 'weapon', weaponId, quality, text: `获得${rarityInfo(quality).name}武器 · ${WEAPONS[weaponId].name}` };
     }
     if (roll < 0.58) {
       const pool = UPGRADES.filter((upgrade) => (upgradeLevels[upgrade.id] || 0) < upgrade.max);
@@ -1738,7 +1869,7 @@
   }
 
   function applySpecialReward(reward) {
-    if (reward.kind === 'weapon') equipWeapon(reward.weaponId);
+    if (reward.kind === 'weapon') equipWeapon(reward.weaponId, reward.quality || 'common');
     else if (reward.kind === 'upgrade') {
       reward.upgrade.apply(player);
       upgradeLevels[reward.upgrade.id] = (upgradeLevels[reward.upgrade.id] || 0) + 1;
@@ -1815,6 +1946,38 @@
     }, 1600);
   }
 
+  function reforgeWeapon() {
+    if (!activeSpecial || activeSpecial.type !== 'forge' || activeSpecial.purchased) return;
+    const slot = player.currentWeapon;
+    const investedId = player.weapons[slot];
+    const inputQuality = getWeaponRarity(slot);
+    const pool = RANDOM_WEAPON_IDS.filter((id) => id !== investedId);
+    const weaponId = choice(pool);
+    const quality = randomWeaponRarity(inputQuality);
+    player.weapons[slot] = weaponId;
+    player.weaponQualities[slot] = quality;
+    player.fireTimer = 0.25;
+    player.charging = false;
+    player.chargeTimer = 0;
+    player.burstQueue = [];
+    activeSpecial.purchased = true;
+    activeSpecial.result = `${rarityInfo(inputQuality).name} ${WEAPONS[investedId].name} → ${rarityInfo(quality).name} ${WEAPONS[weaponId].name}`;
+    $('specialResult').textContent = activeSpecial.result;
+    $('reforgeBtn').disabled = true;
+    $('reforgeBtn').textContent = '重铸完成';
+    $('forgePreview')?.getContext('2d').clearRect(0, 0, 180, 72);
+    const preview = $('forgePreview')?.getContext('2d');
+    if (preview) {
+      preview.imageSmoothingEnabled = false;
+      drawWeaponTexture(preview, weaponId, 90, 36, 1.05, -0.08);
+    }
+    addLog(`熔星重铸：${WEAPONS[investedId].name} → ${rarityInfo(quality).name} ${WEAPONS[weaponId].name}`);
+    toast(activeSpecial.result);
+    burst(player.x, player.y, rarityInfo(quality).color, 36, 190);
+    sound('upgrade');
+    updateUI();
+  }
+
   function buyBlackOffer(index) {
     if (!activeSpecial || activeSpecial.purchased) return;
     if (index === 0 && player.hp <= 20) return;
@@ -1825,8 +1988,9 @@
       player.hp -= 20;
       player.damage *= 1.08;
       const weaponId = choice(RANDOM_WEAPON_IDS);
-      equipWeapon(weaponId);
-      activeSpecial.result = `血色交易 · ${WEAPONS[weaponId].name}`;
+      const quality = Math.random() < 0.25 ? 'blue' : Math.random() < 0.55 ? 'green' : 'common';
+      equipWeapon(weaponId, quality);
+      activeSpecial.result = `血色交易 · ${rarityInfo(quality).name} ${WEAPONS[weaponId].name}`;
     } else if (index === 1) {
       coins -= 30;
       player.maxHp += 20;
@@ -1872,8 +2036,8 @@
     touch.firing = false;
     const finalChapter = chapter >= ROOM_CHAPTERS.length;
     $('chapterEyebrow').textContent = finalChapter ? 'EXPEDITION COMPLETE' : 'CHAPTER CLEARED';
-    $('chapterTitle').textContent = finalChapter ? '棱镜核心已熄灭' : '章节核心已击破';
-    $('chapterSubtitle').textContent = finalChapter ? '你让整片遗迹重新看见了光。' : '遗迹正在重构，新的道路已经显现。';
+    $('chapterTitle').textContent = finalChapter ? '星蚀守望者已陨落' : chapter === 1 ? '棱镜核心已熄灭' : '虚空棱镜已熄灭';
+    $('chapterSubtitle').textContent = finalChapter ? '你穿越三重遗迹，让整片星海重新看见了光。' : chapter === 1 ? '苔潮与碎光正在显现，新的道路已经开启。' : '星骸沙海正在重构，最后的守望者已经苏醒。';
     $('enterChapterBtn').innerHTML = finalChapter ? '完成冒险 <span>→</span>' : '进入下一章节 <span>→</span>';
     $('chapterScreen').classList.remove('hidden');
     $('gameStatus').textContent = '章节完成 · 等待玩家确认';
@@ -1905,10 +2069,12 @@
     const weaponPool = Object.keys(WEAPONS).filter((id) => !player.weapons.includes(id));
     const weaponId = choice(weaponPool.length ? weaponPool : Object.keys(WEAPONS));
     const weapon = WEAPONS[weaponId];
+    const qualityRoll = Math.random();
+    const quality = qualityRoll < 0.04 ? 'red' : qualityRoll < 0.15 ? 'gold' : qualityRoll < 0.38 ? 'blue' : qualityRoll < 0.7 ? 'green' : 'common';
     const upgradePool = UPGRADES.filter((upgrade) => (upgradeLevels[upgrade.id] || 0) < upgrade.max);
     const upgrade = choice(upgradePool.length ? upgradePool : UPGRADES);
     shopOffers = [
-      { type: 'weapon', weaponId, name: weapon.name, icon: weapon.icon, desc: weapon.type === 'melee' ? '近战横扫 · 可清除敌人弹幕' : `${weapon.pellets || 1} 发轮射 · ${weapon.name}`, cost: weaponId === 'rail' ? 36 : weaponId === 'smg' ? 28 : 24, sold: false },
+      { type: 'weapon', weaponId, quality, name: `${rarityInfo(quality).name} ${weapon.name}`, icon: weapon.icon, desc: weapon.type === 'melee' ? '近战横扫 · 可清除敌人弹幕' : `${weapon.pellets || 1} 发轮射 · ${weapon.name}`, cost: (weaponId === 'rail' ? 36 : weaponId === 'smg' ? 28 : 24) + rarityIndex(quality) * 12, sold: false },
       { type: 'upgrade', upgrade, name: upgrade.name, icon: upgrade.icon, desc: upgrade.desc, cost: upgrade.rarity === '史诗' ? 34 : upgrade.rarity === '稀有' ? 28 : 22, sold: false },
       { type: 'heal', name: '浓缩治疗核心', icon: '✚', desc: '立即恢复 35 点生命值。', cost: 14, sold: false }
     ];
@@ -1921,6 +2087,10 @@
     shopOffers.forEach((offer, index) => {
       const button = document.createElement('button');
       button.className = 'shop-offer';
+      if (offer.type === 'weapon') {
+        button.style.borderColor = rarityInfo(offer.quality).color + '66';
+        button.style.setProperty('--offer-color', rarityInfo(offer.quality).color);
+      }
       const affordable = coins >= offer.cost;
       button.disabled = offer.sold || !affordable;
       button.innerHTML = `<span class="offer-type">${offer.type === 'weapon' ? 'WEAPON' : offer.type === 'upgrade' ? 'MODULE' : 'SUPPLY'} · 0${index + 1}</span><span class="offer-icon">${offer.icon}</span><h3>${offer.name}</h3><p>${offer.desc}</p><span class="offer-price"><span>◆ ${offer.cost}</span><small>${offer.sold ? '已售出' : affordable ? '购买' : '余烬不足'}</small></span>`;
@@ -1946,7 +2116,7 @@
     if (offer.sold || coins < offer.cost) return;
     coins -= offer.cost;
     offer.sold = true;
-    if (offer.type === 'weapon') equipWeapon(offer.weaponId);
+    if (offer.type === 'weapon') equipWeapon(offer.weaponId, offer.quality);
     else if (offer.type === 'upgrade') {
       offer.upgrade.apply(player);
       upgradeLevels[offer.upgrade.id] = (upgradeLevels[offer.upgrade.id] || 0) + 1;
@@ -2072,6 +2242,46 @@
     $('floatingActions').classList.remove('expanded');
     $('floatMenuBtn').setAttribute('aria-expanded', 'false');
     $('floatMenuBtn').setAttribute('aria-label', '展开游戏功能');
+  }
+
+  function updateCardStrip() {
+    const cards = UPGRADES.filter((upgrade) => (upgradeLevels[upgrade.id] || 0) > 0);
+    const markup = cards.map((upgrade) => `<span class="mini-card" style="--card-color:${upgrade.color}" title="${upgrade.name} Lv.${upgradeLevels[upgrade.id]}">${upgrade.icon}</span>`).join('');
+    $('portraitCards').innerHTML = markup || '<span class="muted-label">尚未获得卡牌</span>';
+    $('hudCards').innerHTML = markup;
+  }
+
+  function openBuild() {
+    collapseFloatMenu();
+    dashboardPausedGame = state === 'playing';
+    if (dashboardPausedGame) {
+      togglePause();
+      $('pauseScreen').classList.add('hidden');
+    }
+    mouse.down = false;
+    touch.firing = false;
+    const stats = getWeaponStats();
+    const summary = [
+      ['生命', `${Math.ceil(player.hp)} / ${player.maxHp}`],
+      ['攻击', Math.round(stats.damage)],
+      ['射速', player.fireRate.toFixed(2)],
+      ['暴击', `${Math.round(player.crit * 100)}%`],
+      ['护甲', player.armor],
+      ['移速', Math.round(player.speed)],
+      ['弹丸', stats.pellets],
+      ['闪避', `${player.dashCooldown.toFixed(2)}s`]
+    ];
+    $('buildSummary').innerHTML = summary.map(([label, value]) => `<div><span>${label}</span><strong>${value}</strong></div>`).join('');
+    const cards = UPGRADES.filter((upgrade) => (upgradeLevels[upgrade.id] || 0) > 0);
+    $('buildCardCount').textContent = cards.reduce((sum, upgrade) => sum + upgradeLevels[upgrade.id], 0);
+    $('buildCards').innerHTML = cards.length ? cards.map((upgrade) => `<div class="build-card-item" style="--card-color:${upgrade.color}"><b>${upgrade.icon}</b><strong>${upgrade.name} · Lv.${upgradeLevels[upgrade.id]}</strong><small>${upgrade.desc}</small></div>`).join('') : '<div class="build-empty">还没有卡牌，完成房间后选择一项强化。</div>';
+    $('buildModal').classList.remove('hidden');
+  }
+
+  function closeBuild() {
+    $('buildModal').classList.add('hidden');
+    if (dashboardPausedGame && state === 'paused') togglePause();
+    dashboardPausedGame = false;
   }
 
   function openDashboard() {
@@ -2200,7 +2410,7 @@
     $('depthText').textContent = `${chapter} · ${room} / ${ROOMS.length}`;
     $('enemyCount').textContent = enemies.length + spawnQueue.length;
     $('enemyTotal').textContent = enemyTotal;
-    const boss = enemies.find((enemy) => enemy.type === 'boss' && !enemy.dead);
+    const boss = enemies.find((enemy) => isBossType(enemy.type) && !enemy.dead);
     $('bossHealth').classList.toggle('hidden', !boss);
     if (boss) {
       $('bossHealthBar').style.width = `${clamp(boss.hp / boss.maxHp * 100, 0, 100)}%`;
@@ -2211,7 +2421,7 @@
       : roomType === 'treasure' ? '靠近古老宝箱，获取随机强化'
       : SPECIAL_ROOM_TYPES.has(roomType) ? '靠近特殊设施，选择玩法或交易'
       : roomType === 'rest' ? '靠近篝火，恢复生命并获取强化'
-      : roomType === 'boss' ? '击碎棱镜守卫的核心'
+      : roomType === 'boss' ? (exitOpen ? '拾取战利品 · 前往传送门' : `击碎${theme.name}的核心`)
       : '消灭当前房间的全部敌人';
     const dashReady = player.dashCooldownLeft <= 0;
     $('dashMeter').textContent = dashReady ? 'READY' : `${player.dashCooldownLeft.toFixed(1)}s`;
@@ -2227,10 +2437,12 @@
     }
     const weapon = getCurrentWeapon();
     const weaponStats = getWeaponStats();
-    $('weaponName').textContent = weapon.name;
-    $('weaponDesc').textContent = weapon.type === 'melee' ? '近战横扫 · 可清除敌人弹幕' : `${weaponStats.pellets} 发轮射 · 无限弹药`;
-    $('weaponSlot0').textContent = `I · ${WEAPONS[player.weapons[0]]?.name || '空'}`;
-    $('weaponSlot1').textContent = `II · ${WEAPONS[player.weapons[1]]?.name || '空'}`;
+    const quality = rarityInfo(weaponStats.rarity);
+    $('weaponName').textContent = `${quality.name} · ${weapon.name}`;
+    $('weaponName').style.color = quality.color;
+    $('weaponDesc').textContent = weapon.type === 'melee' ? `近战 · 伤害 ×${quality.mult.toFixed(2)}` : `${weaponStats.pellets} 发轮射 · 伤害 ×${quality.mult.toFixed(2)}`;
+    $('weaponSlot0').textContent = `I · ${rarityInfo(getWeaponRarity(0)).name} ${WEAPONS[player.weapons[0]]?.name || '空'}`;
+    $('weaponSlot1').textContent = `II · ${rarityInfo(getWeaponRarity(1)).name} ${WEAPONS[player.weapons[1]]?.name || '空'}`;
     $('weaponSlot0').classList.toggle('active', player.currentWeapon === 0);
     $('weaponSlot1').classList.toggle('active', player.currentWeapon === 1);
     $('hudWeaponIcon').textContent = weapon.icon;
@@ -2246,6 +2458,7 @@
       try { $('bestScore').textContent = Number(localStorage.getItem('neonEmberBest') || 0).toLocaleString(); } catch (_) {}
     }
     updateInteractPrompt();
+    updateCardStrip();
     drawWeaponPreview();
   }
 
@@ -2319,12 +2532,38 @@
         ctx.fillRect(x + 5, y + 7, 8, 2);
       }
     }
-    ctx.fillStyle = '#080f17';
+    if (theme.style === 'astral') {
+      ctx.save();
+      ctx.globalAlpha = 0.16;
+      ctx.strokeStyle = theme.accent;
+      ctx.lineWidth = 1;
+      for (let ring = 1; ring <= 3; ring++) {
+        ctx.beginPath();
+        ctx.ellipse(W / 2, H / 2, 115 * ring, 72 * ring, -0.2, 0, TAU);
+        ctx.stroke();
+      }
+      for (let i = 0; i < 12; i++) {
+        const angle = i * TAU / 12 + 0.13;
+        ctx.beginPath();
+        ctx.moveTo(W / 2 + Math.cos(angle) * 95, H / 2 + Math.sin(angle) * 60);
+        ctx.lineTo(W / 2 + Math.cos(angle) * 390, H / 2 + Math.sin(angle) * 245);
+        ctx.stroke();
+      }
+      for (let i = 0; i < 34; i++) {
+        const x = hash(i, chapter + 8) * W;
+        const y = hash(i, chapter + 19) * H;
+        ctx.fillStyle = i % 4 === 0 ? '#fff0b0' : theme.accent;
+        ctx.globalAlpha = 0.22 + Math.sin(elapsed * 2 + i) * 0.12;
+        ctx.fillRect(Math.round(x), Math.round(y), i % 5 === 0 ? 3 : 2, 2);
+      }
+      ctx.restore();
+    }
+    ctx.fillStyle = theme.style === 'astral' ? '#100b19' : '#080f17';
     ctx.fillRect(0, 0, W, 18);
     ctx.fillRect(0, H - 18, W, 18);
     ctx.fillRect(0, 0, 18, H);
     ctx.fillRect(W - 18, 0, 18, H);
-    ctx.fillStyle = '#1c2b35';
+    ctx.fillStyle = theme.style === 'astral' ? '#5e4730' : '#1c2b35';
     ctx.fillRect(0, 18, W, 5);
     ctx.fillRect(0, H - 23, W, 5);
     ctx.fillRect(18, 0, 5, H);
@@ -2383,13 +2622,14 @@
       ctx.fillRect(x - r + 6, y - r + 8, r * 2, r * 2);
       ctx.fillStyle = '#0a121b';
       ctx.fillRect(x - r, y - r, r * 2, r * 2);
-      ctx.fillStyle = '#253540';
+      const astral = ROOMS[room - 1].style === 'astral';
+      ctx.fillStyle = astral ? '#493b2c' : '#253540';
       ctx.fillRect(x - r + 4, y - r + 4, r * 2 - 8, r * 2 - 8);
-      ctx.fillStyle = '#314651';
+      ctx.fillStyle = astral ? '#6f5736' : '#314651';
       ctx.fillRect(x - r + 7, y - r + 7, r * 2 - 14, r - 1);
-      ctx.fillStyle = '#3c525b';
+      ctx.fillStyle = astral ? '#a97842' : '#3c525b';
       ctx.fillRect(x - r + 8, y - r + 8, r * 2 - 19, 5);
-      ctx.fillStyle = '#192832';
+      ctx.fillStyle = astral ? '#2b211d' : '#192832';
       ctx.fillRect(x - r + 6, y + r - 12, r * 2 - 12, 6);
       ctx.fillStyle = 'rgba(0,0,0,.35)';
       ctx.fillRect(x + 2, y - r + 15, 3, r - 4);
@@ -2960,7 +3200,33 @@
       ctx.fillRect(x + 52, y + 10, 5, 3);
       if (Math.random() < 0.06) addParticle(x + random(-50, 50), y - random(10, 45), '#ffc36b', 0.7, 2, 0, -18);
     }
-    if (roomType === 'carnival') {
+    if (roomType === 'forge') {
+      const x = W / 2;
+      const y = 185;
+      const glow = 0.2 + Math.sin(elapsed * 4) * 0.08;
+      ctx.fillStyle = 'rgba(0,0,0,.4)';
+      ctx.beginPath(); ctx.ellipse(x, y + 45, 82, 15, 0, 0, TAU); ctx.fill();
+      ctx.fillStyle = `rgba(255,148,102,${glow})`;
+      ctx.beginPath(); ctx.arc(x, y - 5, 78 + Math.sin(elapsed * 3) * 4, 0, TAU); ctx.fill();
+      ctx.fillStyle = '#1a1112'; ctx.fillRect(x - 60, y - 45, 120, 88);
+      ctx.fillStyle = '#49312a'; ctx.fillRect(x - 52, y - 38, 104, 72);
+      ctx.fillStyle = '#6f4932'; ctx.fillRect(x - 44, y - 30, 88, 55);
+      ctx.fillStyle = '#ff9466'; ctx.fillRect(x - 31, y - 21, 62, 37);
+      ctx.fillStyle = '#ffc36b'; ctx.fillRect(x - 23, y - 14, 46, 23);
+      ctx.fillStyle = '#fff0b0'; ctx.fillRect(x - 13, y - 8, 26, 12);
+      ctx.fillStyle = '#2b211d'; ctx.fillRect(x - 68, y + 25, 136, 19);
+      ctx.fillStyle = '#a97842'; ctx.fillRect(x - 62, y + 25, 124, 6);
+      ctx.fillStyle = '#1a1112'; ctx.fillRect(x - 46, y - 61, 20, 22); ctx.fillRect(x + 26, y - 61, 20, 22);
+      ctx.fillStyle = '#ff9466'; ctx.fillRect(x - 42, y - 57, 12, 14); ctx.fillRect(x + 30, y - 57, 12, 14);
+      for (let i = 0; i < 5; i++) {
+        const sparkX = x + Math.sin(elapsed * 2 + i * 2) * 48;
+        const sparkY = y - 30 - ((elapsed * 25 + i * 17) % 55);
+        ctx.fillStyle = i % 2 ? '#ffc36b' : '#ff9466';
+        ctx.fillRect(Math.round(sparkX), Math.round(sparkY), 3, 3);
+      }
+      ctx.fillStyle = '#ffc36b'; ctx.font = 'bold 10px monospace'; ctx.textAlign = 'center';
+      ctx.fillText('STAR FORGE', x, y + 65); ctx.textAlign = 'left';
+    } else if (roomType === 'carnival') {
       drawMiniMerchantAt(305, 185, 0.82);
       drawLotteryMachineAt(480, 185, 0.82);
       drawLuckyWheelAt(655, 185, 0.82);
@@ -3026,7 +3292,8 @@
     if (player.meleeTimer <= 0 || getCurrentWeapon().type !== 'melee') return;
     const progress = 1 - player.meleeTimer / 0.24;
     const radius = getWeaponStats().range;
-    const angle = player.meleeAngle + (progress - 0.5) * 2.1;
+    const sweepDirection = Math.cos(player.meleeAngle) < 0 ? -1 : 1;
+    const angle = player.meleeAngle + (progress - 0.5) * 2.1 * sweepDirection;
     ctx.save();
     ctx.translate(player.x, player.y);
     ctx.globalAlpha = (1 - progress) * 0.7;
@@ -3160,6 +3427,22 @@
     ctx.fillStyle = '#ffc36b';
     ctx.fillRect(-2, 6, 4, 4);
 
+    ctx.fillStyle = '#ffffff';
+    ctx.globalAlpha = 0.5;
+    ctx.fillRect(-9, -12, 2, 12);
+    ctx.fillRect(-7, -31, 11, 1);
+    ctx.fillRect(-10, 1, 2, 4);
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = '#6f8d8c';
+    ctx.fillRect(7, -8, 2, 8);
+    ctx.fillRect(-12, -10, 2, 7);
+    ctx.fillStyle = '#172a33';
+    ctx.fillRect(-8, 9, 5, 2);
+    ctx.fillRect(4, 9, 5, 2);
+    ctx.fillStyle = '#b8f36b';
+    ctx.fillRect(-9, -16, 2, 2);
+    ctx.fillRect(8, -13, 2, 2);
+
     if (back) {
       ctx.fillStyle = '#172a33';
       ctx.fillRect(-9, -10, 18, 19);
@@ -3182,6 +3465,14 @@
     ctx.fillRect(-10, -32, 20, 17);
     ctx.fillStyle = '#3c5660';
     ctx.fillRect(-9, -32, 18, 5);
+    ctx.fillStyle = '#617d84';
+    ctx.fillRect(-8, -31, 12, 1);
+    ctx.fillRect(-10, -29, 2, 7);
+    ctx.fillStyle = '#172a33';
+    ctx.fillRect(7, -29, 2, 9);
+    ctx.fillRect(-6, -18, 12, 2);
+    ctx.fillStyle = '#ffc36b';
+    ctx.fillRect(-10, -19, 2, 2);
     if (!back) {
       ctx.fillStyle = '#e7f1e9';
       ctx.fillRect(side ? (face === 1 ? -2 : -8) : -8, -27, side ? 10 : 16, 9);
@@ -3312,6 +3603,12 @@
         ctx.fillStyle = '#ffc36b';
         ctx.fillRect(-8, -7, 5, 14);
       }
+      const meleeQuality = rarityInfo(getWeaponRarity());
+      ctx.fillStyle = meleeQuality.color;
+      ctx.globalAlpha = 0.8;
+      ctx.fillRect(id === 'spear' ? 39 : id === 'hammer' ? 20 : 18, id === 'hammer' ? -14 : -6, 3, 3);
+      ctx.fillRect(id === 'spear' ? 48 : id === 'hammer' ? 30 : 28, id === 'hammer' ? 8 : 3, 2, 2);
+      ctx.globalAlpha = 1;
       if (p.meleeTimer > 0) {
         ctx.fillStyle = 'rgba(184,243,107,.25)';
         ctx.fillRect(45, -12, 22, 24);
@@ -3476,6 +3773,48 @@
       ctx.fillStyle = '#58e1d2';
       ctx.fillRect(-8, 7, 10, 11);
       ctx.fillRect(8, 7, 7, 8);
+    } else if (id === 'frost') {
+      ctx.fillRect(-16, -10, 24, 20); ctx.fillRect(0, -11, 42, 22); ctx.fillRect(38, -8, 27, 7); ctx.fillRect(38, 2, 27, 7);
+      ctx.fillStyle = '#31556b'; ctx.fillRect(-13, -7, 18, 14); ctx.fillRect(2, -8, 35, 16);
+      ctx.fillStyle = '#8fd8ff'; ctx.fillRect(8, -5, 20, 4); ctx.fillRect(8, 2, 20, 4);
+      ctx.fillStyle = '#d9f6ff'; ctx.fillRect(13, -4, 12, 2); ctx.fillRect(13, 3, 12, 2);
+      ctx.fillStyle = '#1c3c35'; ctx.fillRect(-3, 7, 11, 13);
+      ctx.fillStyle = '#fff'; ctx.fillRect(61, -7, 5, 5); ctx.fillRect(61, 3, 5, 5);
+      ctx.fillStyle = '#8fd8ff'; ctx.fillRect(30, -13, 5, 4); ctx.fillRect(42, -13, 5, 4);
+    } else if (id === 'carbine') {
+      ctx.fillRect(-14, -8, 23, 16); ctx.fillRect(0, -7, 46, 14); ctx.fillRect(42, -5, 26, 10);
+      ctx.fillStyle = '#5e4730'; ctx.fillRect(-11, -5, 18, 10); ctx.fillRect(2, -4, 39, 8);
+      ctx.fillStyle = '#ffd36b'; ctx.fillRect(10, -2, 18, 3); ctx.fillRect(48, -2, 13, 3);
+      ctx.fillStyle = '#2b211d'; ctx.fillRect(5, 6, 9, 13); ctx.fillRect(17, 5, 6, 8);
+      ctx.fillStyle = '#fff0b0'; ctx.fillRect(64, -3, 5, 5);
+      ctx.fillStyle = '#58e1d2'; ctx.fillRect(29, -9, 5, 4); ctx.fillRect(37, -9, 5, 4);
+    } else if (id === 'flame') {
+      ctx.fillRect(-18, -11, 28, 22); ctx.fillRect(2, -10, 43, 20); ctx.fillRect(41, -8, 23, 16);
+      ctx.fillStyle = '#4f3a2b'; ctx.fillRect(-15, -8, 22, 16); ctx.fillRect(4, -7, 36, 14);
+      ctx.fillStyle = '#ff9466'; ctx.fillRect(11, -4, 18, 7); ctx.fillRect(45, -4, 13, 7);
+      ctx.fillStyle = '#ffc36b'; ctx.fillRect(17, -2, 9, 3);
+      ctx.fillStyle = '#2b211d'; ctx.fillRect(-2, 9, 12, 13); ctx.fillRect(12, 8, 8, 9);
+      ctx.fillStyle = '#fff0b0'; ctx.fillRect(60, -5, 6, 9);
+      ctx.fillStyle = '#ff6377'; ctx.fillRect(-9, -13, 6, 4);
+    } else if (id === 'scythe') {
+      ctx.fillRect(-12, -4, 44, 8);
+      ctx.fillStyle = '#3c2b45'; ctx.fillRect(-9, -2, 38, 4);
+      ctx.fillStyle = '#c69aff'; ctx.fillRect(22, -25, 12, 35); ctx.fillRect(34, -30, 25, 10); ctx.fillRect(51, -25, 10, 18);
+      ctx.fillStyle = '#e2d8ff'; ctx.fillRect(25, -23, 5, 30); ctx.fillRect(37, -28, 20, 3);
+      ctx.fillStyle = '#ffc36b'; ctx.fillRect(17, -7, 7, 14);
+    } else if (id === 'gauntlets') {
+      ctx.fillRect(-9, -13, 24, 26); ctx.fillRect(12, -10, 19, 20);
+      ctx.fillStyle = '#6f4932'; ctx.fillRect(-6, -10, 18, 20); ctx.fillRect(15, -7, 13, 14);
+      ctx.fillStyle = '#ffb36b'; ctx.fillRect(-3, -8, 12, 5); ctx.fillRect(18, -5, 8, 4);
+      ctx.fillStyle = '#fff0b0'; ctx.fillRect(0, -7, 5, 3); ctx.fillRect(21, -4, 4, 2);
+      ctx.fillStyle = '#ff6377'; ctx.fillRect(-7, 6, 19, 4);
+    } else if (id === 'chakram') {
+      ctx.fillStyle = '#07121b'; ctx.fillRect(-8, -16, 22, 32); ctx.fillRect(8, -11, 13, 22);
+      ctx.fillStyle = '#65e3b1'; ctx.fillRect(-4, -12, 14, 24);
+      ctx.fillStyle = '#d9fff2'; ctx.fillRect(0, -8, 7, 16);
+      ctx.fillStyle = '#2b5357'; ctx.fillRect(17, -4, 17, 8);
+      ctx.fillStyle = '#b8f36b'; ctx.fillRect(30, -9, 8, 18);
+      ctx.fillStyle = '#fff'; ctx.fillRect(32, -5, 4, 10);
     } else {
       ctx.fillRect(-10, -8, 18, 15);
       ctx.fillRect(-3, -9, 34, 17);
@@ -3503,6 +3842,13 @@
       ctx.fillRect(37, -5, 3, 2);
       ctx.fillRect(42, -5, 3, 2);
     }
+    const gunQuality = rarityInfo(getWeaponRarity());
+    ctx.fillStyle = gunQuality.color;
+    ctx.globalAlpha = 0.85;
+    ctx.fillRect(4, -6, 5, 2);
+    ctx.fillRect(18, 5, 3, 2);
+    ctx.fillRect(id === 'rail' ? 61 : 36, -5, 3, 2);
+    ctx.globalAlpha = 1;
     if (p.muzzle > 0) {
       ctx.fillStyle = `${weapon.color}55`;
       ctx.fillRect(52, -12, 22, 23);
@@ -3517,14 +3863,30 @@
 
   function drawEnemies() {
     for (const enemy of enemies) {
-      if (enemy.dead) continue;
+      if (enemy.dead) {
+        if (!isBossType(enemy.type) || enemy.deathTimer <= 0) continue;
+        const progress = 1 - enemy.deathTimer / (enemy.deathDuration || 3.2);
+        ctx.save();
+        ctx.translate(enemy.x, enemy.y);
+        ctx.globalAlpha = Math.max(0, 1 - progress * progress);
+        ctx.rotate(progress * 0.35);
+        ctx.scale(1 + progress * 0.2, Math.max(0.05, 1 - progress * 0.9));
+        drawEnemyShape(enemy.type, 0, 0, 1, enemy.angle, elapsed + enemy.id * 5, progress > 0.45 ? '#fff0b0' : enemy.color, progress > 0.25, enemy);
+        ctx.restore();
+        for (let i = 0; i < 3; i++) {
+          const angle = elapsed * 2 + i * TAU / 3;
+          ctx.fillStyle = `rgba(255,195,107,${1 - progress})`;
+          ctx.fillRect(enemy.x + Math.cos(angle) * (25 + progress * 55) - 3, enemy.y + Math.sin(angle) * (25 + progress * 55) - 3, 6, 6);
+        }
+        continue;
+      }
       const spawnScale = clamp(1 - enemy.spawnTime / 0.55, 0.05, 1);
       ctx.save();
       ctx.translate(enemy.x, enemy.y);
       ctx.scale(spawnScale, spawnScale);
       drawEnemyShape(enemy.type, 0, 0, 1, enemy.angle, elapsed + enemy.id * 5, enemy.color, enemy.hitFlash > 0, enemy);
       ctx.restore();
-      if (enemy.type !== 'boss' && enemy.spawnTime <= 0 && enemy.hp < enemy.maxHp) drawEnemyHealth(enemy);
+      if (!isBossType(enemy.type) && enemy.spawnTime <= 0 && enemy.hp < enemy.maxHp) drawEnemyHealth(enemy);
       if (enemy.chargeState === 'windup') {
         ctx.save();
         ctx.globalAlpha = 0.25 + Math.sin(elapsed * 25) * 0.12;
@@ -3538,7 +3900,7 @@
         ctx.restore();
       }
     }
-    enemies = enemies.filter((enemy) => !enemy.dead);
+    enemies = enemies.filter((enemy) => !enemy.dead || (isBossType(enemy.type) && enemy.deathTimer > 0));
   }
 
   function drawEnemyHealth(enemy) {
@@ -3556,7 +3918,7 @@
     ctx.scale(scale, scale);
     ctx.fillStyle = 'rgba(0,0,0,.3)';
     ctx.beginPath();
-    ctx.ellipse(0, type === 'boss' ? 30 : 15, type === 'boss' ? 44 : 17, type === 'boss' ? 12 : 5, 0, 0, TAU);
+    ctx.ellipse(0, isBossType(type) ? 30 : 15, isBossType(type) ? 48 : 17, isBossType(type) ? 13 : 5, 0, 0, TAU);
     ctx.fill();
     if (hit) color = '#ffffff';
     if (type === 'slime') {
@@ -3809,6 +4171,64 @@
         ctx.fillRect(-4, -2, 8, 4);
         ctx.restore();
       }
+    } else if (type === 'boss2') {
+      const pulse = Math.sin(time * 3.5) * 3;
+      const enraged = enemy && enemy.hp < enemy.maxHp * 0.5;
+      ctx.rotate(Math.sin(time * 1.5) * 0.035);
+      for (let i = 0; i < 4; i++) {
+        const angle = time * 0.7 + i * Math.PI / 2;
+        ctx.save(); ctx.translate(Math.cos(angle) * 55, Math.sin(angle) * 40 - 8); ctx.rotate(angle);
+        ctx.fillStyle = '#160f24'; ctx.fillRect(-12, -12, 24, 24);
+        ctx.fillStyle = color; ctx.fillRect(-8, -8, 16, 16);
+        ctx.fillStyle = '#e2d8ff'; ctx.fillRect(-3, -3, 6, 6); ctx.restore();
+      }
+      ctx.fillStyle = '#100b1c'; ctx.fillRect(-44, -48, 88, 94); ctx.fillRect(-34, -58, 68, 22);
+      ctx.fillStyle = '#3b2b56'; ctx.fillRect(-39, -43, 78, 83);
+      ctx.fillStyle = '#5c427a'; ctx.fillRect(-33, -37, 66, 71);
+      ctx.fillStyle = color; ctx.fillRect(-28, -32, 56, 12); ctx.fillRect(-34, -20, 9, 39); ctx.fillRect(25, -20, 9, 39);
+      ctx.fillStyle = '#a99aff'; ctx.fillRect(-23, -29, 16, 4); ctx.fillRect(10, -29, 13, 4);
+      ctx.fillStyle = '#21192f'; ctx.fillRect(-31, 12, 62, 20);
+      ctx.fillStyle = '#160f24'; ctx.fillRect(-55, -33, 18, 29); ctx.fillRect(37, -33, 18, 29); ctx.fillRect(-52, 23, 17, 20); ctx.fillRect(35, 23, 17, 20);
+      ctx.fillStyle = '#8f6fc0'; ctx.fillRect(-50, -28, 8, 18); ctx.fillRect(42, -28, 8, 18); ctx.fillRect(-47, 27, 8, 11); ctx.fillRect(39, 27, 8, 11);
+      ctx.fillStyle = '#d8c5ff'; ctx.fillRect(-34, -59, 10, 23); ctx.fillRect(24, -59, 10, 23);
+      ctx.fillStyle = '#21192f'; ctx.fillRect(-26, -18, 52, 26);
+      ctx.fillStyle = enraged ? '#ff7aa8' : '#ffe994'; ctx.fillRect(-19, -15 + pulse, 38, 20);
+      ctx.fillStyle = '#fff7da'; ctx.fillRect(-11, -12 + pulse, 22, 14);
+      ctx.fillStyle = '#c69aff'; ctx.fillRect(-6, -8 + pulse, 12, 7);
+      ctx.fillStyle = '#160f24'; ctx.fillRect(-3, -6 + pulse, 6, 3);
+      ctx.fillStyle = '#58e1d2'; ctx.fillRect(-26, 5, 5, 5); ctx.fillRect(21, 5, 5, 5);
+      if (enraged) {
+        ctx.strokeStyle = 'rgba(198,154,255,.6)'; ctx.lineWidth = 4;
+        ctx.beginPath(); ctx.arc(0, -5, 64 + Math.sin(time * 6) * 3, 0, TAU); ctx.stroke();
+      }
+    } else if (type === 'boss3') {
+      const pulse = Math.sin(time * 4) * 3;
+      const enraged = enemy && enemy.hp < enemy.maxHp * 0.5;
+      ctx.rotate(Math.sin(time * 1.1) * 0.025);
+      for (let i = 0; i < 8; i++) {
+        const angle = time * (enraged ? 1.1 : 0.55) + i * TAU / 8;
+        ctx.save(); ctx.translate(Math.cos(angle) * 70, Math.sin(angle) * 53 - 6); ctx.rotate(angle);
+        ctx.fillStyle = '#1b1119'; ctx.fillRect(-10, -14, 20, 28);
+        ctx.fillStyle = i % 2 ? '#ffc36b' : '#ff7aa8'; ctx.fillRect(-6, -10, 12, 20);
+        ctx.fillStyle = '#fff0b0'; ctx.fillRect(-2, -6, 4, 12); ctx.restore();
+      }
+      ctx.fillStyle = '#160d18'; ctx.fillRect(-50, -52, 100, 102); ctx.fillRect(-39, -64, 78, 24);
+      ctx.fillStyle = '#5e4730'; ctx.fillRect(-45, -47, 90, 92);
+      ctx.fillStyle = '#a97842'; ctx.fillRect(-38, -40, 76, 78);
+      ctx.fillStyle = '#3b2430'; ctx.fillRect(-32, -34, 64, 14); ctx.fillRect(-40, -20, 10, 45); ctx.fillRect(30, -20, 10, 45);
+      ctx.fillStyle = '#ffc36b'; ctx.fillRect(-26, -31, 18, 5); ctx.fillRect(9, -31, 17, 5);
+      ctx.fillStyle = '#2a1720'; ctx.fillRect(-54, -36, 20, 32); ctx.fillRect(34, -36, 20, 32); ctx.fillRect(-52, 24, 19, 23); ctx.fillRect(33, 24, 19, 23);
+      ctx.fillStyle = '#ff9466'; ctx.fillRect(-49, -30, 10, 19); ctx.fillRect(39, -30, 10, 19); ctx.fillRect(-47, 28, 9, 13); ctx.fillRect(38, 28, 9, 13);
+      ctx.fillStyle = '#3b2430'; ctx.fillRect(-37, -65, 13, 28); ctx.fillRect(24, -65, 13, 28);
+      ctx.fillStyle = '#ffc36b'; ctx.fillRect(-33, -60, 6, 20); ctx.fillRect(27, -60, 6, 20);
+      ctx.fillStyle = '#1b1119'; ctx.fillRect(-31, -20, 62, 31);
+      ctx.fillStyle = enraged ? '#ff6377' : '#ffc36b'; ctx.fillRect(-23, -16 + pulse, 46, 23);
+      ctx.fillStyle = '#fff7da'; ctx.fillRect(-14, -12 + pulse, 28, 16);
+      ctx.fillStyle = '#ff7aa8'; ctx.fillRect(-7, -8 + pulse, 14, 8);
+      ctx.fillStyle = '#1b1119'; ctx.fillRect(-3, -6 + pulse, 6, 3);
+      ctx.fillStyle = '#ff9466'; ctx.fillRect(-30, 10, 6, 5); ctx.fillRect(24, 10, 6, 5);
+      ctx.strokeStyle = enraged ? 'rgba(255,99,119,.65)' : 'rgba(255,195,107,.45)'; ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.arc(0, -6, 60 + Math.sin(time * 5) * 4, 0, TAU); ctx.stroke();
     } else if (type === 'boss') {
       const pulse = Math.sin(time * 3) * 2;
       const enraged = enemy && enemy.hp < enemy.maxHp * 0.5;
@@ -4109,6 +4529,47 @@
       context.fillRect(68, -3, 7, 5);
       context.fillStyle = '#182d36';
       context.fillRect(-2, 6, 9, 10);
+    } else if (weaponId === 'frost') {
+      context.fillStyle = '#07121b'; context.fillRect(-32, -10, 25, 20); context.fillRect(-12, -11, 46, 22); context.fillRect(30, -8, 30, 7); context.fillRect(30, 2, 30, 7);
+      context.fillStyle = '#31556b'; context.fillRect(-29, -7, 20, 14); context.fillRect(-9, -8, 38, 16);
+      context.fillStyle = '#8fd8ff'; context.fillRect(-3, -5, 22, 4); context.fillRect(-3, 2, 22, 4);
+      context.fillStyle = '#d9f6ff'; context.fillRect(2, -4, 14, 2); context.fillRect(2, 3, 14, 2);
+      context.fillStyle = '#1c3c35'; context.fillRect(-7, 7, 11, 14);
+      context.fillStyle = '#fff'; context.fillRect(56, -7, 6, 5); context.fillRect(56, 3, 6, 5);
+    } else if (weaponId === 'carbine') {
+      context.fillStyle = '#07121b'; context.fillRect(-30, -8, 25, 16); context.fillRect(-10, -7, 50, 14); context.fillRect(36, -5, 30, 10);
+      context.fillStyle = '#5e4730'; context.fillRect(-27, -5, 19, 10); context.fillRect(-7, -4, 42, 8);
+      context.fillStyle = '#ffd36b'; context.fillRect(1, -2, 20, 3); context.fillRect(43, -2, 15, 3);
+      context.fillStyle = '#2b211d'; context.fillRect(-1, 6, 10, 14); context.fillRect(12, 5, 6, 9);
+      context.fillStyle = '#fff0b0'; context.fillRect(62, -3, 6, 5);
+      context.fillStyle = '#58e1d2'; context.fillRect(24, -9, 5, 4); context.fillRect(33, -9, 5, 4);
+    } else if (weaponId === 'flame') {
+      context.fillStyle = '#07121b'; context.fillRect(-34, -12, 30, 24); context.fillRect(-8, -11, 47, 22); context.fillRect(35, -9, 28, 18);
+      context.fillStyle = '#4f3a2b'; context.fillRect(-31, -9, 24, 18); context.fillRect(-5, -8, 39, 16);
+      context.fillStyle = '#ff9466'; context.fillRect(4, -5, 20, 8); context.fillRect(40, -5, 16, 8);
+      context.fillStyle = '#ffc36b'; context.fillRect(10, -3, 10, 3);
+      context.fillStyle = '#2b211d'; context.fillRect(-6, 9, 12, 14); context.fillRect(9, 8, 8, 10);
+      context.fillStyle = '#fff0b0'; context.fillRect(59, -5, 7, 9);
+      context.fillStyle = '#ff6377'; context.fillRect(-17, -14, 7, 4);
+    } else if (weaponId === 'scythe') {
+      context.fillStyle = '#07121b'; context.fillRect(-30, -5, 52, 10);
+      context.fillStyle = '#3c2b45'; context.fillRect(-27, -3, 45, 6);
+      context.fillStyle = '#c69aff'; context.fillRect(10, -30, 14, 42); context.fillRect(24, -36, 31, 12); context.fillRect(48, -30, 12, 22);
+      context.fillStyle = '#e2d8ff'; context.fillRect(14, -28, 6, 36); context.fillRect(28, -34, 24, 4);
+      context.fillStyle = '#ffc36b'; context.fillRect(4, -9, 8, 18);
+    } else if (weaponId === 'gauntlets') {
+      context.fillStyle = '#07121b'; context.fillRect(-24, -16, 29, 32); context.fillRect(1, -12, 25, 24);
+      context.fillStyle = '#6f4932'; context.fillRect(-21, -13, 23, 26); context.fillRect(4, -9, 18, 18);
+      context.fillStyle = '#ffb36b'; context.fillRect(-16, -11, 15, 6); context.fillRect(8, -7, 11, 5);
+      context.fillStyle = '#fff0b0'; context.fillRect(-12, -10, 7, 3); context.fillRect(12, -6, 6, 2);
+      context.fillStyle = '#ff6377'; context.fillRect(-20, 8, 22, 5);
+    } else if (weaponId === 'chakram') {
+      context.fillStyle = '#07121b'; context.fillRect(-18, -19, 27, 38); context.fillRect(4, -13, 16, 26);
+      context.fillStyle = '#65e3b1'; context.fillRect(-14, -15, 18, 30);
+      context.fillStyle = '#d9fff2'; context.fillRect(-8, -10, 9, 20);
+      context.fillStyle = '#2b5357'; context.fillRect(17, -5, 21, 10);
+      context.fillStyle = '#b8f36b'; context.fillRect(34, -11, 10, 22);
+      context.fillStyle = '#fff'; context.fillRect(37, -6, 4, 12);
     } else {
       context.fillStyle = '#07121b';
       context.fillRect(-27, -8, 20, 16);
@@ -4135,6 +4596,9 @@
   function drawWeaponPreview() {
     weaponPreviewCtx.clearRect(0, 0, weaponPreview.width, weaponPreview.height);
     weaponPreviewCtx.imageSmoothingEnabled = false;
+    const quality = rarityInfo(getWeaponRarity());
+    weaponPreviewCtx.fillStyle = quality.color + '14';
+    weaponPreviewCtx.fillRect(2, 2, weaponPreview.width - 4, weaponPreview.height - 4);
     drawWeaponTexture(weaponPreviewCtx, player.weapons[player.currentWeapon], weaponPreview.width / 2, weaponPreview.height / 2, 1.15, -0.08);
   }
 
@@ -4158,11 +4622,17 @@
         ctx.beginPath();
         ctx.ellipse(0, 15, 34, 8, 0, 0, TAU);
         ctx.fill();
-        ctx.strokeStyle = `${weapon?.color || '#58e1d2'}66`;
-        ctx.lineWidth = 2;
+        const quality = rarityInfo(drop.quality);
+        ctx.strokeStyle = quality.color + 'aa';
+        ctx.lineWidth = 2 + rarityIndex(drop.quality) * 0.5;
         ctx.beginPath();
         ctx.ellipse(0, 15, 28 + Math.sin(drop.phase) * 3, 6, 0, 0, TAU);
         ctx.stroke();
+        ctx.fillStyle = quality.color;
+        ctx.globalAlpha = 0.65;
+        ctx.fillRect(-31, -19, 3, 3);
+        ctx.fillRect(28, -16, 2, 2);
+        ctx.globalAlpha = 1;
         drawWeaponTexture(ctx, drop.weaponId, 0, 0, 0.72, -0.18 + Math.sin(drop.phase) * 0.06);
         if (drop.nearPlayer) {
           ctx.fillStyle = '#ffc36b';
@@ -4269,6 +4739,14 @@
     portraitCtx.fillRect(-10, -30, 20, 16);
     portraitCtx.fillStyle = '#3c5660';
     portraitCtx.fillRect(-9, -30, 18, 5);
+    portraitCtx.fillStyle = '#617d84';
+    portraitCtx.fillRect(-8, -29, 12, 1);
+    portraitCtx.fillRect(-10, -27, 2, 7);
+    portraitCtx.fillStyle = '#ffffff';
+    portraitCtx.globalAlpha = 0.45;
+    portraitCtx.fillRect(-8, -11, 2, 12);
+    portraitCtx.fillRect(-7, -29, 11, 1);
+    portraitCtx.globalAlpha = 1;
     portraitCtx.fillStyle = '#e7f1e9';
     portraitCtx.fillRect(-8, -25, 10, 10);
     portraitCtx.fillStyle = '#d6b58f';
@@ -4346,6 +4824,10 @@
     if (key === ' ' && !event.repeat) dash();
     if (key === 'q' && !event.repeat) switchWeapon();
     if (key === 'e' && !event.repeat) tryInteract();
+    if (key === 'escape' && !event.repeat && !$('buildModal').classList.contains('hidden')) {
+      closeBuild();
+      return;
+    }
     if ((key === 'escape' || key === 'p') && !event.repeat && !$('guideModal').classList.contains('hidden')) {
       closeGuide();
       return;
@@ -4426,6 +4908,11 @@
   $('continueBtn').addEventListener('click', continueGame);
   $('saveExitBtn').addEventListener('click', returnToMenu);
   $('againBtn').addEventListener('click', startGame);
+  $('portraitButton').addEventListener('click', openBuild);
+  $('hudProfileBtn').addEventListener('click', openBuild);
+  $('closeBuild').addEventListener('click', closeBuild);
+  $('closeBuildBtn').addEventListener('click', closeBuild);
+  $('buildModal').addEventListener('click', (event) => { if (event.target === $('buildModal')) closeBuild(); });
   $('dashboardBtn').addEventListener('click', openDashboard);
   $('closeDashboard').addEventListener('click', closeDashboard);
   $('drawerBackdrop').addEventListener('click', closeDashboard);
