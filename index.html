@@ -120,8 +120,8 @@
             <div class="overlay hidden" id="upgradeScreen">
               <div class="upgrade-content">
                 <div class="eyebrow">ROOM CLEARED</div>
-                <h2>余烬回应了你</h2>
-                <p>选择一项强化，继续向遗迹深处前进。</p>
+                <h2 id="upgradeTitle">余烬回应了你</h2>
+                <p id="upgradeSubtitle">选择一项强化，继续向遗迹深处前进。</p>
                 <div class="upgrade-cards" id="upgradeCards"></div>
                 <small class="keyboard-hint">按 <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> 快速选择</small>
               </div>
@@ -171,21 +171,26 @@
             </div>
 
             <div class="floating-actions" id="floatingActions" aria-label="游戏功能">
-              <button class="float-action hidden" id="floatUpdateBtn" data-layout-key="update" data-label="更新" aria-label="检查游戏更新">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M6.1 8a7 7 0 0 1 11.6-2L20 8M4 16l2.3 2A7 7 0 0 0 18 16"/></svg>
-              </button>
-              <button class="float-action" id="floatDashboardBtn" data-layout-key="dashboard" data-label="详情" aria-label="打开冒险详情">
+              <button class="float-action" id="floatMenuBtn" data-layout-key="menu" data-label="功能菜单" aria-label="展开游戏功能" aria-expanded="false">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/></svg>
               </button>
-              <button class="float-action" id="floatSoundBtn" data-layout-key="sound" data-label="音效" aria-label="关闭音效">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4V5Z"/><path class="sound-waves" d="M15 9a4 4 0 0 1 0 6m3-9a8 8 0 0 1 0 12"/></svg>
-              </button>
-              <button class="float-action" id="floatPauseBtn" data-layout-key="pause" data-label="暂停" aria-label="暂停游戏">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M16 5v14"/></svg>
-              </button>
-              <button class="float-action" id="floatLayoutBtn" data-layout-key="layout" data-label="布局" aria-label="自定义按钮布局">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 17h16"/><circle cx="9" cy="7" r="2"/><circle cx="15" cy="17" r="2"/></svg>
-              </button>
+              <div class="float-action-group" id="floatActionGroup">
+                <button class="float-action hidden" id="floatUpdateBtn" aria-label="检查游戏更新">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M6.1 8a7 7 0 0 1 11.6-2L20 8M4 16l2.3 2A7 7 0 0 0 18 16"/></svg>
+                </button>
+                <button class="float-action" id="floatDashboardBtn" aria-label="打开冒险详情">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/></svg>
+                </button>
+                <button class="float-action" id="floatSoundBtn" aria-label="关闭音效">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4V5Z"/><path class="sound-waves" d="M15 9a4 4 0 0 1 0 6m3-9a8 8 0 0 1 0 12"/></svg>
+                </button>
+                <button class="float-action" id="floatPauseBtn" aria-label="暂停游戏">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M16 5v14"/></svg>
+                </button>
+                <button class="float-action" id="floatLayoutBtn" aria-label="自定义按钮布局">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 17h16"/><circle cx="9" cy="7" r="2"/><circle cx="15" cy="17" r="2"/></svg>
+                </button>
+              </div>
             </div>
 
             <div class="layout-screen hidden" id="layoutScreen">
