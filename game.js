@@ -28,15 +28,15 @@
     { name: '棱镜核心', type: 'boss', waves: 1, label: 'Boss 房', modifier: '守护者协议', desc: '击败棱镜守卫，终结这场冒险。', floor: '#171526', tile: '#211e35', accent: '#ff7aa8' }
   ];
   const ROOM_CHAPTERS = [
-    BASE_ROOMS,
+    BASE_ROOMS.map((roomDef, index) => index === 3 ? { name: '奇趣集会', type: 'carnival', waves: 0, label: '特殊房', modifier: '三合一集会', desc: '旅行商人、超级抽奖机与幸运大转盘同场开放。', floor: '#211b24', tile: '#2c2432', accent: '#ffc36b' } : roomDef),
     [
       { ...BASE_ROOMS[0], name: '苔潮入口', floor: '#10211f', tile: '#17302b', accent: '#65e3b1' },
       { ...BASE_ROOMS[5], name: '碎光回廊', floor: '#191b2b', tile: '#24263c', accent: '#a99aff' },
       { ...BASE_ROOMS[2], name: '沉船宝库', floor: '#17232a', tile: '#20313b', accent: '#ffc36b' },
       { ...BASE_ROOMS[4], name: '铁锈兵营', floor: '#251e1a', tile: '#332923', accent: '#ff9466' },
-      { ...BASE_ROOMS[7], name: '灰烬营地', floor: '#142022', tile: '#1d2d30', accent: '#65e3b1' },
+      { name: '超级抽奖室', type: 'lottery', waves: 0, label: '特殊房', modifier: '超级抽奖机', desc: '花费 10 余烬抽取武器、强化或治疗奖励。', floor: '#211b24', tile: '#2c2432', accent: '#ffc36b' },
       { ...BASE_ROOMS[1], name: '孢子深井', floor: '#12231c', tile: '#1a3327', accent: '#8ee68a' },
-      { ...BASE_ROOMS[6], name: '雷暴祭坛', floor: '#1d1b2c', tile: '#2a2740', accent: '#8cb8ff' },
+      { name: '黑商密室', type: 'blackmarket', waves: 0, label: '特殊房', modifier: '黑商', desc: '用生命或余烬交换高风险高回报。', floor: '#21171d', tile: '#2d2028', accent: '#ff7aa8' },
       { ...BASE_ROOMS[3], name: '旅行驿站', floor: '#241f1a', tile: '#332b24', accent: '#ffc36b' },
       { ...BASE_ROOMS[8], name: '镜面王座', floor: '#1c1930', tile: '#292542', accent: '#c69aff' },
       { ...BASE_ROOMS[9], name: '虚空棱镜', floor: '#130f20', tile: '#1d1830', accent: '#ff7aa8' }
@@ -51,6 +51,7 @@
     { id: 'fortress', label: '堡垒出口' }, { id: 'open', label: '开阔战场' }
   ];
   const COMBAT_ROOM_TYPES = new Set(['combat', 'elite', 'trap', 'boss']);
+  const SPECIAL_ROOM_TYPES = new Set(['shop', 'carnival', 'lottery', 'wheel', 'blackmarket']);
 
   const ROOM_EVENTS = [
     { id: 'lucky', name: '幸运回路', desc: '本房间暴击率提升 15%。', color: '#ffd36b', weight: 10 },
@@ -110,6 +111,9 @@
   let interactionUsed = false;
   let roomEvent = null;
   let eventTimer = 6;
+  let usedStations = new Set();
+  let activeSpecial = null;
+  let specialSpinToken = 0;
   let wave = 1;
   let totalWaves = 2;
   let wavePending = 0;
@@ -131,6 +135,8 @@
   let audioContext = null;
   let muted = false;
   let dashboardPausedGame = false;
+  const SAVE_STORAGE_KEY = 'neonEmberRunSaveV1';
+  let saveTimer = 0;
   let layoutMode = false;
   let layoutDrag = null;
   const LAYOUT_STORAGE_KEY = 'neonEmberButtonLayoutV3';
@@ -204,6 +210,83 @@
 
   function angleDifference(a, b) {
     return Math.atan2(Math.sin(a - b), Math.cos(a - b));
+  }
+
+  function readRunSave() {
+    try { return JSON.parse(localStorage.getItem(SAVE_STORAGE_KEY) || 'null'); } catch (_) { return null; }
+  }
+
+  function updateContinueButton() {
+    const save = readRunSave();
+    const valid = save && Number.isInteger(save.chapter) && Number.isInteger(save.room) && save.player;
+    $('continueBtn').classList.toggle('hidden', !valid);
+    if (valid) $('continueSummary').textContent = `第 ${save.chapter} 章 · 房间 ${save.room} · ${Math.ceil(save.player.hp || 0)} HP`;
+  }
+
+  function saveGame() {
+    if (state !== 'playing' && state !== 'paused') return;
+    const data = {
+      version: 1, chapter, room, seed, kills, coins, score, runTime, upgradeCount,
+      upgradeLevels: { ...upgradeLevels },
+      player: { ...player, weapons: [...player.weapons], dashTimer: 0, meleeTimer: 0, invuln: 0 }
+    };
+    try { localStorage.setItem(SAVE_STORAGE_KEY, JSON.stringify(data)); } catch (_) {}
+    updateContinueButton();
+  }
+
+  function clearRunSave() {
+    try { localStorage.removeItem(SAVE_STORAGE_KEY); } catch (_) {}
+    updateContinueButton();
+  }
+
+  function continueGame() {
+    const save = readRunSave();
+    if (!save?.player || !Number.isInteger(save.chapter) || !Number.isInteger(save.room)) return;
+    chapter = clamp(save.chapter, 1, ROOM_CHAPTERS.length);
+    ROOMS = ROOM_CHAPTERS[chapter - 1];
+    room = clamp(save.room, 1, ROOMS.length);
+    seed = Number.isFinite(save.seed) ? save.seed : Math.floor(Math.random() * 999999);
+    kills = save.kills || 0;
+    coins = save.coins || 0;
+    score = save.score || 0;
+    runTime = save.runTime || 0;
+    upgradeCount = save.upgradeCount || 0;
+    upgradeLevels = save.upgradeLevels || {};
+    player = Object.assign(createPlayer(), save.player, { weapons: [...(save.player.weapons || ['pulse', 'sword'])], dashTimer: 0, meleeTimer: 0, invuln: 0 });
+    initAudio();
+    collapseFloatMenu();
+    document.querySelector('.app').classList.remove('menu-mode');
+    $('menuScreen').classList.add('hidden');
+    $('endScreen').classList.add('hidden');
+    $('pauseScreen').classList.add('hidden');
+    $('upgradeScreen').classList.add('hidden');
+    $('shopScreen').classList.add('hidden');
+    $('specialScreen').classList.add('hidden');
+    $('stageFrame').classList.add('playing');
+    state = 'playing';
+    buildMap();
+    $('eventLog').innerHTML = '';
+    addLog('存档已恢复，从当前房间重新出发');
+    startRoom();
+    requestAnimationFrame(applyButtonLayout);
+  }
+
+  function returnToMenu() {
+    saveGame();
+    state = 'menu';
+    keys.clear();
+    mouse.down = false;
+    touch.firing = false;
+    document.querySelector('.app').classList.add('menu-mode');
+    $('stageFrame').classList.remove('playing');
+    $('menuScreen').classList.remove('hidden');
+    $('pauseScreen').classList.add('hidden');
+    $('endScreen').classList.add('hidden');
+    $('upgradeScreen').classList.add('hidden');
+    $('shopScreen').classList.add('hidden');
+    $('specialScreen').classList.add('hidden');
+    $('gameStatus').textContent = '存档已保存 · 等待继续冒险';
+    updateContinueButton();
   }
 
   function seededRandom(s) {
@@ -347,6 +430,8 @@
     roomCleared = false;
     exitOpen = false;
     interactionUsed = false;
+    usedStations = new Set();
+    activeSpecial = null;
     roomEvent = COMBAT_ROOM_TYPES.has(roomType) ? rollRoomEvent() : null;
     eventTimer = random(4, 7);
     if (COMBAT_ROOM_TYPES.has(roomType)) setExitPosition();
@@ -379,8 +464,13 @@
     if (roomType === 'treasure') toast('靠近古老宝箱，获取强化');
     if (roomType === 'rest') toast('靠近篝火，恢复生命并获取强化');
     if (roomType === 'shop') toast('靠近旅行商人，使用余烬交易');
-    $('gameStatus').textContent = COMBAT_ROOM_TYPES.has(roomType) ? '战斗进行中 · 保持移动' : roomType === 'treasure' ? '探索房间 · 靠近古老宝箱' : roomType === 'shop' ? '安全区域 · 寻找旅行商人' : '安全区域 · 靠近篝火休整';
+    if (roomType === 'carnival') toast('集会开放 · 商人、抽奖机与幸运转盘');
+    if (roomType === 'lottery') toast('靠近超级抽奖机，试试手气');
+    if (roomType === 'blackmarket') toast('靠近黑商，谨慎交易');
+    $('gameStatus').textContent = COMBAT_ROOM_TYPES.has(roomType) ? '战斗进行中 · 保持移动' : roomType === 'treasure' ? '探索房间 · 靠近古老宝箱' : SPECIAL_ROOM_TYPES.has(roomType) ? '安全区域 · 选择特殊玩法' : '安全区域 · 靠近篝火休整';
     updateUI();
+    saveTimer = 0;
+    saveGame();
   }
 
   function getRoomLayoutCandidates() {
@@ -400,6 +490,19 @@
     return [point(250, 220, 30), point(710, 380, 30)];
   }
 
+  function getSpecialStations() {
+    if (roomType === 'carnival') return [
+      { type: 'shop', key: 'shop', x: 305, y: 185 },
+      { type: 'lottery', key: 'lottery', x: 480, y: 185 },
+      { type: 'wheel', key: 'wheel', x: 655, y: 185 }
+    ];
+    if (roomType === 'lottery') return [{ type: 'lottery', key: 'lottery', x: 480, y: 185 }];
+    if (roomType === 'wheel') return [{ type: 'wheel', key: 'wheel', x: 480, y: 185 }];
+    if (roomType === 'blackmarket') return [{ type: 'blackmarket', key: 'blackmarket', x: 480, y: 185 }];
+    if (roomType === 'shop') return [{ type: 'shop', key: 'shop', x: 480, y: 185 }];
+    return [];
+  }
+
   function generateArena() {
     const theme = ROOMS[room - 1];
     const rng = seededRandom(seed + room * 7919 + chapter * 104729);
@@ -414,7 +517,7 @@
       }
     }
     const candidates = getRoomLayoutCandidates();
-    const obstacleCount = (roomType === 'treasure' || roomType === 'rest' || roomType === 'shop' ? 3 : candidates.length) + (roomEvent?.id === 'clutter' ? 2 : 0);
+    const obstacleCount = (roomType === 'treasure' || roomType === 'rest' || SPECIAL_ROOM_TYPES.has(roomType) ? 3 : candidates.length) + (roomEvent?.id === 'clutter' ? 2 : 0);
     for (const candidate of candidates) {
       if (obstacles.length >= obstacleCount) break;
       const r = candidate.r + (rng() - 0.5) * 5;
@@ -422,7 +525,7 @@
       const y = candidate.y + (rng() - 0.5) * 10;
       if (Math.hypot(x - W / 2, y - H / 2) < 145) continue;
       if (COMBAT_ROOM_TYPES.has(roomType) && Math.hypot(x - exitPos.x, y - exitPos.y) < 100) continue;
-      if ((roomType === 'treasure' || roomType === 'rest' || roomType === 'shop') && Math.hypot(x - W / 2, y - 185) < 100) continue;
+      if (getSpecialStations().some((station) => Math.hypot(x - station.x, y - station.y) < 95)) continue;
       if (obstacles.some((o) => Math.hypot(o.x - x, o.y - y) < o.r + r + 26)) continue;
       obstacles.push({ x, y, r, variant: Math.floor(rng() * 3) });
     }
@@ -434,7 +537,7 @@
       const y = random(90, H - 90);
       if (Math.hypot(x - W / 2, y - H / 2) < 145) continue;
       if (COMBAT_ROOM_TYPES.has(roomType) && Math.hypot(x - exitPos.x, y - exitPos.y) < 100) continue;
-      if ((roomType === 'treasure' || roomType === 'rest' || roomType === 'shop') && Math.hypot(x - W / 2, y - 185) < 100) continue;
+      if (getSpecialStations().some((station) => Math.hypot(x - station.x, y - station.y) < 95)) continue;
       if (obstacles.some((o) => Math.hypot(o.x - x, o.y - y) < o.r + r + 42)) continue;
       obstacles.push({ x, y, r, variant: Math.floor(rng() * 3) });
     }
@@ -444,7 +547,7 @@
       if (obstacles.some((o) => Math.hypot(o.x - x, o.y - y) < o.r + 18)) continue;
       decor.push({ x, y, type: rng() > 0.45 ? 'grass' : 'rubble', value: rng() });
     }
-    const propCount = roomType === 'boss' ? 2 : roomType === 'rest' ? 1 : roomType === 'shop' ? 2 : 3 + Math.floor(rng() * 3) + (roomEvent?.id === 'clutter' ? 3 : 0);
+    const propCount = roomType === 'boss' ? 2 : roomType === 'rest' ? 1 : SPECIAL_ROOM_TYPES.has(roomType) ? 2 : 3 + Math.floor(rng() * 3) + (roomEvent?.id === 'clutter' ? 3 : 0);
     let propAttempts = 0;
     while (props.length < propCount && propAttempts < 120) {
       propAttempts++;
@@ -455,7 +558,7 @@
       const y = random(85, H - 85);
       if (Math.hypot(x - player.x, y - player.y) < 130) continue;
       if (COMBAT_ROOM_TYPES.has(roomType) && Math.hypot(x - exitPos.x, y - exitPos.y) < 95) continue;
-      if ((roomType === 'treasure' || roomType === 'rest' || roomType === 'shop') && Math.hypot(x - W / 2, y - 185) < 100) continue;
+      if (getSpecialStations().some((station) => Math.hypot(x - station.x, y - station.y) < 95)) continue;
       if (obstacles.some((o) => Math.hypot(o.x - x, o.y - y) < o.r + r + 28)) continue;
       if (props.some((p) => Math.hypot(p.x - x, p.y - y) < p.r + r + 30)) continue;
       const hp = type === 'crate' ? 34 : type === 'barrel' ? 20 : 26;
@@ -469,10 +572,10 @@
       slime: { r: 17, hp: 38, speed: 83, damage: 10, color: '#80d45e' },
       bat: { r: 14, hp: 29, speed: 135, damage: 8, color: '#b38aff' },
       gunner: { r: 17, hp: 52, speed: 65, damage: 9, color: '#ff9466' },
-      charger: { r: 21, hp: 78, speed: 72, damage: 17, color: '#ffbd65' },
+      charger: { r: 21, hp: 78, speed: 72, damage: 15, color: '#ffbd65' },
       spitter: { r: 18, hp: 48, speed: 58, damage: 8, color: '#9ee86d' },
       summoner: { r: 20, hp: 88, speed: 46, damage: 12, color: '#c69aff' },
-      assassin: { r: 16, hp: 58, speed: 112, damage: 16, color: '#ff7aa8' },
+      assassin: { r: 16, hp: 46, speed: 88, damage: 11, color: '#ff7aa8' },
       turret: { r: 20, hp: 72, speed: 0, damage: 10, color: '#ffc36b' },
       orbiter: { r: 18, hp: 64, speed: 92, damage: 9, color: '#58e1d2' },
       boss: { r: 47, hp: 980, speed: 48, damage: 24, color: '#ff6e9d' }
@@ -528,6 +631,8 @@
 
   function update(dt) {
     runTime += dt;
+    saveTimer += dt;
+    if (saveTimer >= 5) { saveTimer = 0; saveGame(); }
     player.dashTimer = Math.max(0, player.dashTimer - dt);
     player.dashCooldownLeft = Math.max(0, player.dashCooldownLeft - dt);
     player.invuln = Math.max(0, player.invuln - dt);
@@ -777,7 +882,7 @@
           enemy.y += dy / d * enemy.speed * 0.45 * dt;
           if (enemy.chargeTimer <= 0 && d < 520) {
             enemy.chargeState = 'windup';
-            enemy.chargeTime = 0.7;
+            enemy.chargeTime = 0.85;
             enemy.chargeX = dx / d;
             enemy.chargeY = dy / d;
           }
@@ -785,13 +890,13 @@
           enemy.chargeTime -= dt;
           if (enemy.chargeTime <= 0) {
             enemy.chargeState = 'charge';
-            enemy.chargeTime = 0.52;
+            enemy.chargeTime = 0.42;
             sound('dash');
           }
         } else {
           enemy.chargeTime -= dt;
-          enemy.x += enemy.chargeX * 620 * dt;
-          enemy.y += enemy.chargeY * 620 * dt;
+          enemy.x += enemy.chargeX * 520 * dt;
+          enemy.y += enemy.chargeY * 520 * dt;
           addParticle(enemy.x, enemy.y, '#ffb36b', 0.22, 4, random(-30, 30), random(-30, 30));
           if (enemy.chargeTime <= 0) {
             enemy.chargeState = 'idle';
@@ -839,7 +944,7 @@
             enemy.x = enemy.targetX;
             enemy.y = enemy.targetY;
             enemy.state = 'dash';
-            enemy.stateTimer = 0.36;
+            enemy.stateTimer = 0.28;
             enemy.chargeX = (player.x - enemy.x) / (Math.hypot(player.x - enemy.x, player.y - enemy.y) || 1);
             enemy.chargeY = (player.y - enemy.y) / (Math.hypot(player.x - enemy.x, player.y - enemy.y) || 1);
             burst(enemy.x, enemy.y, '#ff7aa8', 18, 150);
@@ -847,12 +952,12 @@
           }
         } else if (enemy.state === 'dash') {
           enemy.stateTimer -= dt;
-          enemy.x += enemy.chargeX * 760 * dt;
-          enemy.y += enemy.chargeY * 760 * dt;
+          enemy.x += enemy.chargeX * 520 * dt;
+          enemy.y += enemy.chargeY * 520 * dt;
           addParticle(enemy.x, enemy.y, '#ff7aa8', 0.2, 4, random(-25, 25), random(-25, 25));
           if (enemy.stateTimer <= 0) {
             enemy.state = 'idle';
-            enemy.specialTimer = random(1.8, 2.8);
+            enemy.specialTimer = random(2.4, 3.4);
           }
         } else {
           enemy.x += (-dy / d * enemy.orbitDirection * 0.6 + dx / d * 0.25) * enemy.speed * dt;
@@ -860,10 +965,10 @@
           enemy.specialTimer -= dt;
           if (enemy.specialTimer <= 0 && d < 560) {
             const angle = enemy.angle + random(-0.45, 0.45);
-            enemy.targetX = clamp(player.x - Math.cos(angle) * 72, 35, W - 35);
-            enemy.targetY = clamp(player.y - Math.sin(angle) * 72, 35, H - 35);
+            enemy.targetX = clamp(player.x - Math.cos(angle) * 105, 35, W - 35);
+            enemy.targetY = clamp(player.y - Math.sin(angle) * 105, 35, H - 35);
             enemy.state = 'windup';
-            enemy.stateTimer = 0.48;
+            enemy.stateTimer = 0.72;
           }
         }
       } else if (enemy.type === 'turret') {
@@ -1314,6 +1419,17 @@
     updateUI();
   }
 
+  function findNearestSpecialStation() {
+    let nearest = null;
+    let nearestDistance = 76;
+    for (const station of getSpecialStations()) {
+      if (usedStations.has(station.key)) continue;
+      const d = Math.hypot(player.x - station.x, player.y - station.y);
+      if (d < nearestDistance) { nearest = station; nearestDistance = d; }
+    }
+    return nearest;
+  }
+
   function updateInteractions() {
     if (state !== 'playing') return;
     if (exitOpen && Math.hypot(player.x - exitPos.x, player.y - exitPos.y) < 48) {
@@ -1321,12 +1437,15 @@
       finishRoom();
       return;
     }
-    if (interactionUsed) return;
-    if (roomType === 'shop' && Math.hypot(player.x - W / 2, player.y - 185) < 78) {
-      interactionUsed = true;
-      openShop();
+    if (SPECIAL_ROOM_TYPES.has(roomType)) {
+      const station = findNearestSpecialStation();
+      if (!station) return;
+      usedStations.add(station.key);
+      if (station.type === 'shop') openShop();
+      else openSpecial(station.type, station.key);
       return;
     }
+    if (interactionUsed) return;
     if ((roomType === 'treasure' || roomType === 'rest') && Math.hypot(player.x - W / 2, player.y - 185) < 62) {
       interactionUsed = true;
       if (roomType === 'rest') {
@@ -1343,6 +1462,171 @@
       openExit();
       toast(roomType === 'rest' ? '篝火已熄灭 · 传送门开启' : '宝箱已打开 · 传送门开启');
     }
+  }
+
+  function openSpecial(type, key) {
+    state = 'special';
+    activeSpecial = { type, key, result: null, purchased: false };
+    mouse.down = false;
+    touch.firing = false;
+    const titles = {
+      lottery: ['SUPER LOTTERY', '超级抽奖机', '花费 10 余烬，三枚转灯会为你选出奖励。'],
+      wheel: ['LUCKY WHEEL', '幸运大转盘', '免费转动一次，命运正在等你。'],
+      blackmarket: ['BLACK MARKET', '黑商', '“强大的东西，总要付出一点代价。”']
+    };
+    $('specialEyebrow').textContent = titles[type][0];
+    $('specialTitle').textContent = titles[type][1];
+    $('specialSubtitle').textContent = titles[type][2];
+    $('specialScreen').classList.remove('hidden');
+    $('gameStatus').textContent = '特殊玩法中 · 谨慎选择';
+    renderSpecial();
+    sound('pickup');
+  }
+
+  function renderSpecial() {
+    $('specialCoins').textContent = coins;
+    const body = $('specialBody');
+    body.innerHTML = '';
+    $('leaveSpecialBtn').disabled = false;
+    $('leaveSpecialBtn').textContent = roomType === 'carnival' ? '返回集会' : '领取并离开';
+    if (activeSpecial.type === 'lottery') {
+      body.innerHTML = `<div class="slot-machine"><div class="slot-reels"><div class="slot-reel">?</div><div class="slot-reel">?</div><div class="slot-reel">?</div></div><div class="machine-lights"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div><button class="primary-button" id="spinLotteryBtn">抽奖 · 10 余烬</button><div class="special-result" id="specialResult"></div>`;
+      $('spinLotteryBtn').addEventListener('click', spinLottery);
+    } else if (activeSpecial.type === 'wheel') {
+      body.innerHTML = `<div class="lucky-wheel" id="luckyWheel"><span>✦</span></div><button class="primary-button" id="spinWheelBtn">免费转动</button><div class="special-result" id="specialResult"></div>`;
+      $('spinWheelBtn').addEventListener('click', spinWheel);
+    } else {
+      const offers = [
+        { icon: '†', name: '血色武器', desc: '失去 20 HP，随机获得一把武器并提升 8% 伤害。', cost: '20 HP' },
+        { icon: '♥', name: '命匣交易', desc: '支付 30 余烬，最大生命提升 20 并恢复 20 HP。', cost: '30 ◆' },
+        { icon: '✦', name: '诅咒模块', desc: '失去 15 HP，立即获得一项随机强化。', cost: '15 HP' }
+      ];
+      body.innerHTML = `<div class="special-offers">${offers.map((offer, index) => `<button class="special-offer" data-black-offer="${index}"><div class="offer-icon">${offer.icon}</div><h3>${offer.name}</h3><p>${offer.desc}</p><span class="offer-cost">${offer.cost}</span></button>`).join('')}</div><div class="special-result" id="specialResult"></div>`;
+      body.querySelectorAll('[data-black-offer]').forEach((button) => {
+        const index = Number(button.dataset.blackOffer);
+        button.disabled = (index === 0 && player.hp <= 20) || (index === 1 && coins < 30) || (index === 2 && player.hp <= 15);
+        button.addEventListener('click', () => buyBlackOffer(index));
+      });
+    }
+  }
+
+  function rollSpecialReward(lucky = false) {
+    const roll = Math.random();
+    if (roll < 0.3) {
+      const weaponId = choice(lucky ? ['scatter', 'smg', 'rail', 'sword'] : ['scatter', 'smg', 'sword']);
+      return { kind: 'weapon', weaponId, text: `获得武器 · ${WEAPONS[weaponId].name}` };
+    }
+    if (roll < 0.58) {
+      const pool = UPGRADES.filter((upgrade) => (upgradeLevels[upgrade.id] || 0) < upgrade.max);
+      const upgrade = choice(pool.length ? pool : UPGRADES);
+      return { kind: 'upgrade', upgrade, text: `获得强化 · ${upgrade.name}` };
+    }
+    if (roll < 0.78) return { kind: 'heal', value: lucky ? 38 : 28, text: `恢复 ${lucky ? 38 : 28} HP` };
+    if (roll < 0.92) return { kind: 'coins', value: lucky ? 30 : 20, text: `获得 ${lucky ? 30 : 20} 余烬` };
+    return { kind: 'damage', value: lucky ? 1.18 : 1.12, text: `全武器伤害提升 ${lucky ? 18 : 12}%` };
+  }
+
+  function applySpecialReward(reward) {
+    if (reward.kind === 'weapon') equipWeapon(reward.weaponId);
+    else if (reward.kind === 'upgrade') {
+      reward.upgrade.apply(player);
+      upgradeLevels[reward.upgrade.id] = (upgradeLevels[reward.upgrade.id] || 0) + 1;
+      upgradeCount++;
+    } else if (reward.kind === 'heal') {
+      player.hp = Math.min(player.maxHp, player.hp + reward.value);
+    } else if (reward.kind === 'coins') coins += reward.value;
+    else if (reward.kind === 'damage') player.damage *= reward.value;
+    activeSpecial.result = reward.text;
+    $('specialCoins').textContent = coins;
+    $('specialResult').textContent = reward.text;
+    sound('upgrade');
+    burst(player.x, player.y, '#ffc36b', 24, 150);
+    updateUI();
+  }
+
+  function spinLottery() {
+    if (!activeSpecial || activeSpecial.result || coins < 10) return;
+    coins -= 10;
+    activeSpecial.purchased = true;
+    const token = ++specialSpinToken;
+    const reels = [...document.querySelectorAll('.slot-reel')];
+    reels.forEach((reel) => reel.classList.add('spinning'));
+    $('spinLotteryBtn').disabled = true;
+    $('leaveSpecialBtn').disabled = true;
+    $('specialCoins').textContent = coins;
+    setTimeout(() => {
+      if (token !== specialSpinToken || state !== 'special') return;
+      const reward = rollSpecialReward(false);
+      const icons = reward.kind === 'weapon' ? WEAPONS[reward.weaponId].icon : reward.kind === 'upgrade' ? reward.upgrade.icon : reward.kind === 'heal' ? '♥' : reward.kind === 'coins' ? '◆' : '†';
+      reels.forEach((reel, index) => { reel.classList.remove('spinning'); reel.textContent = index === 1 ? icons : reward.kind === 'coins' ? '◆' : '✦'; });
+      applySpecialReward(reward);
+      $('spinLotteryBtn').textContent = '已抽奖';
+      $('leaveSpecialBtn').disabled = false;
+    }, 950);
+  }
+
+  function spinWheel() {
+    if (!activeSpecial || activeSpecial.result) return;
+    activeSpecial.purchased = true;
+    const token = ++specialSpinToken;
+    $('luckyWheel').style.transform = 'rotate(1440deg)';
+    $('spinWheelBtn').disabled = true;
+    $('leaveSpecialBtn').disabled = true;
+    setTimeout(() => {
+      if (token !== specialSpinToken || state !== 'special') return;
+      applySpecialReward(rollSpecialReward(true));
+      $('spinWheelBtn').textContent = '奖励已生成';
+      $('leaveSpecialBtn').disabled = false;
+    }, 1300);
+  }
+
+  function buyBlackOffer(index) {
+    if (!activeSpecial || activeSpecial.purchased) return;
+    if (index === 0 && player.hp <= 20) return;
+    if (index === 1 && coins < 30) return;
+    if (index === 2 && player.hp <= 15) return;
+    activeSpecial.purchased = true;
+    if (index === 0) {
+      player.hp -= 20;
+      player.damage *= 1.08;
+      const weaponId = choice(['scatter', 'smg', 'rail', 'sword']);
+      equipWeapon(weaponId);
+      activeSpecial.result = `血色交易 · ${WEAPONS[weaponId].name}`;
+    } else if (index === 1) {
+      coins -= 30;
+      player.maxHp += 20;
+      player.hp = Math.min(player.maxHp, player.hp + 20);
+      activeSpecial.result = '命匣交易 · 最大生命 +20';
+    } else {
+      player.hp -= 15;
+      const pool = UPGRADES.filter((upgrade) => (upgradeLevels[upgrade.id] || 0) < upgrade.max);
+      const upgrade = choice(pool.length ? pool : UPGRADES);
+      upgrade.apply(player);
+      upgradeLevels[upgrade.id] = (upgradeLevels[upgrade.id] || 0) + 1;
+      upgradeCount++;
+      activeSpecial.result = `诅咒模块 · ${upgrade.name}`;
+    }
+    $('specialCoins').textContent = coins;
+    $('specialResult').textContent = activeSpecial.result;
+    document.querySelectorAll('[data-black-offer]').forEach((button) => { button.disabled = true; });
+    sound('upgrade');
+    updateUI();
+  }
+
+  function finishSpecial() {
+    if (state !== 'special') return;
+    state = 'playing';
+    specialSpinToken++;
+    activeSpecial = null;
+    $('specialScreen').classList.add('hidden');
+    if (roomType === 'carnival') {
+      if (usedStations.size >= 3) openExit();
+      else toast('返回集会 · 还可体验其他设施');
+    } else {
+      setExitPosition();
+      openExit();
+    }
+    updateUI();
   }
 
   function completeChapter() {
@@ -1436,6 +1720,13 @@
     if (state !== 'shop') return;
     state = 'playing';
     $('shopScreen').classList.add('hidden');
+    $('specialScreen').classList.add('hidden');
+    if (roomType === 'carnival') {
+      if (usedStations.size >= 3) openExit();
+      else toast('还可体验抽奖机与幸运转盘');
+      updateUI();
+      return;
+    }
     interactionUsed = true;
     setExitPosition();
     openExit();
@@ -1507,6 +1798,7 @@
     if (score > best) {
       try { localStorage.setItem('neonEmberBest', String(score)); } catch (_) {}
     }
+    if (victory) clearRunSave();
     $('endEyebrow').textContent = victory ? 'EXPEDITION COMPLETE' : 'SIGNAL LOST';
     $('endTitle').textContent = victory ? '遗迹已征服' : '余烬尚未熄灭';
     $('endSubtitle').textContent = victory ? '你让熄灭的余烬再次燃烧。' : `你抵达了第 ${chapter} 章节 · 深度 ${String(room).padStart(2, '0')}，下一次会走得更远。`;
@@ -1561,10 +1853,11 @@
       touch.firing = false;
       $('pauseScreen').classList.remove('hidden');
       $('gameStatus').textContent = '冒险已暂停';
+      saveGame();
     } else if (state === 'paused') {
       state = 'playing';
       $('pauseScreen').classList.add('hidden');
-      $('gameStatus').textContent = COMBAT_ROOM_TYPES.has(roomType) ? '战斗进行中 · 保持移动' : roomType === 'treasure' ? '探索房间 · 靠近古老宝箱' : roomType === 'shop' ? '安全区域 · 寻找旅行商人' : '安全区域 · 靠近篝火休整';
+      $('gameStatus').textContent = COMBAT_ROOM_TYPES.has(roomType) ? '战斗进行中 · 保持移动' : roomType === 'treasure' ? '探索房间 · 靠近古老宝箱' : SPECIAL_ROOM_TYPES.has(roomType) ? '安全区域 · 选择特殊玩法' : '安全区域 · 靠近篝火休整';
     }
   }
 
@@ -1584,6 +1877,7 @@
     $('pauseScreen').classList.add('hidden');
     $('upgradeScreen').classList.add('hidden');
     $('shopScreen').classList.add('hidden');
+    $('specialScreen').classList.add('hidden');
     $('stageFrame').classList.add('playing');
     state = 'playing';
     resetGame();
@@ -1658,7 +1952,7 @@
     $('enemyTotal').textContent = enemyTotal;
     $('objectiveText').textContent = exitOpen ? '前往房间内的发光传送门'
       : roomType === 'treasure' ? '靠近古老宝箱，获取随机强化'
-      : roomType === 'shop' ? '靠近旅行商人，购买武器或强化'
+      : SPECIAL_ROOM_TYPES.has(roomType) ? '靠近特殊设施，选择玩法或交易'
       : roomType === 'rest' ? '靠近篝火，恢复生命并获取强化'
       : roomType === 'boss' ? '击碎棱镜守卫的核心'
       : '消灭当前房间的全部敌人';
@@ -1696,7 +1990,7 @@
     map.innerHTML = '';
     for (let i = 1; i <= ROOMS.length; i++) {
       const node = document.createElement('span');
-      const special = ROOMS[i - 1].type === 'boss' ? ' boss' : ROOMS[i - 1].type === 'treasure' ? ' treasure' : ROOMS[i - 1].type === 'rest' ? ' rest' : ROOMS[i - 1].type === 'shop' ? ' shop' : '';
+      const special = ROOMS[i - 1].type === 'boss' ? ' boss' : ROOMS[i - 1].type === 'treasure' ? ' treasure' : ROOMS[i - 1].type === 'rest' ? ' rest' : SPECIAL_ROOM_TYPES.has(ROOMS[i - 1].type) ? ' special' : '';
       node.className = `map-node${special}${i === 1 ? ' current' : ''}`;
       node.title = `${ROOMS[i - 1].label} · ${ROOMS[i - 1].name}`;
       map.appendChild(node);
@@ -1944,6 +2238,131 @@
     }
   }
 
+  function drawLotteryMachineAt(x, y, scale = 1) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(scale, scale);
+    ctx.fillStyle = 'rgba(0,0,0,.34)';
+    ctx.beginPath();
+    ctx.ellipse(0, 34, 50, 10, 0, 0, TAU);
+    ctx.fill();
+    ctx.fillStyle = '#241c18';
+    ctx.fillRect(-42, -42, 84, 78);
+    ctx.fillStyle = '#6f4932';
+    ctx.fillRect(-36, -36, 72, 66);
+    ctx.fillStyle = '#b8844e';
+    ctx.fillRect(-36, -36, 72, 8);
+    ctx.fillStyle = '#d7f7ef';
+    ctx.fillRect(-29, -20, 58, 28);
+    for (let i = -1; i <= 1; i++) {
+      ctx.fillStyle = '#314f57';
+      ctx.fillRect(i * 18 - 7, -16, 14, 20);
+      ctx.fillStyle = i === 0 ? '#ffc36b' : '#58e1d2';
+      ctx.fillRect(i * 18 - 4, -13, 8, 5);
+    }
+    ctx.fillStyle = '#2a211c';
+    ctx.fillRect(-22, 17, 44, 12);
+    ctx.fillStyle = '#ffc36b';
+    ctx.fillRect(-7, 20, 14, 6);
+    for (let i = 0; i < 7; i++) {
+      ctx.fillStyle = i % 2 ? '#58e1d2' : '#ffc36b';
+      ctx.fillRect(-30 + i * 10, -44, 5, 5);
+    }
+    ctx.restore();
+  }
+
+  function drawLuckyWheelAt(x, y, scale = 1) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(scale, scale);
+    ctx.fillStyle = 'rgba(0,0,0,.34)';
+    ctx.beginPath();
+    ctx.ellipse(0, 42, 48, 9, 0, 0, TAU);
+    ctx.fill();
+    ctx.fillStyle = '#3c2b20';
+    ctx.fillRect(-8, 12, 16, 34);
+    ctx.fillRect(-30, 40, 60, 8);
+    const colors = ['#ffc36b', '#58e1d2', '#a99aff', '#ff7aa8', '#b8f36b', '#ff9466'];
+    for (let i = 0; i < 6; i++) {
+      ctx.fillStyle = colors[i];
+      ctx.beginPath();
+      ctx.moveTo(0, -8);
+      ctx.arc(0, -8, 40, i * Math.PI / 3 - Math.PI / 2, (i + 1) * Math.PI / 3 - Math.PI / 2);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.fillStyle = '#fff0b0';
+    ctx.beginPath();
+    ctx.moveTo(-8, -53); ctx.lineTo(8, -53); ctx.lineTo(0, -42); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#f7f0d8';
+    ctx.fillRect(-6, -14, 12, 12);
+    ctx.restore();
+  }
+
+  function drawBlackMerchantAt(x, y, scale = 1) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(scale, scale);
+    ctx.fillStyle = 'rgba(0,0,0,.4)';
+    ctx.beginPath();
+    ctx.ellipse(0, 35, 55, 11, 0, 0, TAU);
+    ctx.fill();
+    ctx.fillStyle = '#1b1320';
+    ctx.fillRect(-28, -36, 56, 70);
+    ctx.fillStyle = '#39223b';
+    ctx.fillRect(-22, -28, 44, 55);
+    ctx.fillStyle = '#120e18';
+    ctx.fillRect(-19, -45, 38, 28);
+    ctx.fillStyle = '#ff7aa8';
+    ctx.fillRect(-11, -32, 6, 4);
+    ctx.fillRect(6, -32, 6, 4);
+    ctx.fillStyle = '#5b334f';
+    ctx.fillRect(-48, 8, 96, 22);
+    ctx.fillStyle = '#8f5578';
+    ctx.fillRect(-48, 8, 96, 5);
+    ctx.fillStyle = '#ffc36b';
+    ctx.fillRect(-31, -3, 13, 13);
+    ctx.fillStyle = '#a99aff';
+    ctx.fillRect(-5, -8, 14, 18);
+    ctx.fillStyle = '#58e1d2';
+    ctx.fillRect(22, -2, 12, 12);
+    ctx.restore();
+  }
+
+  function drawMiniMerchantAt(x, y, scale = 1) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(scale, scale);
+    ctx.fillStyle = 'rgba(0,0,0,.3)';
+    ctx.beginPath();
+    ctx.ellipse(0, 30, 48, 9, 0, 0, TAU);
+    ctx.fill();
+    ctx.fillStyle = '#33271f';
+    ctx.fillRect(-42, -42, 10, 74);
+    ctx.fillRect(32, -42, 10, 74);
+    ctx.fillStyle = '#6f4932';
+    ctx.fillRect(-48, -46, 96, 11);
+    ctx.fillStyle = '#b8844e';
+    ctx.fillRect(-43, -44, 86, 4);
+    ctx.fillStyle = '#1b2028';
+    ctx.fillRect(-19, -25, 38, 45);
+    ctx.fillStyle = '#5c4335';
+    ctx.fillRect(-15, -20, 30, 34);
+    ctx.fillStyle = '#d6b58f';
+    ctx.fillRect(-11, -38, 22, 18);
+    ctx.fillStyle = '#1b2028';
+    ctx.fillRect(-15, -45, 30, 10);
+    ctx.fillStyle = '#ffc36b';
+    ctx.fillRect(-12, -42, 24, 3);
+    ctx.fillStyle = '#805737';
+    ctx.fillRect(-43, 12, 86, 18);
+    ctx.fillStyle = '#58e1d2';
+    ctx.fillRect(-28, 0, 9, 12);
+    ctx.fillStyle = '#a99aff';
+    ctx.fillRect(18, -2, 10, 14);
+    ctx.restore();
+  }
+
   function drawRoomObjects() {
     const theme = ROOMS[room - 1];
     if (COMBAT_ROOM_TYPES.has(roomType) || exitOpen) {
@@ -2122,6 +2541,17 @@
       ctx.fillRect(x + 27, y - 7, 13, 20);
       ctx.fillStyle = '#fff0b0';
       ctx.fillRect(x + 31, y - 3, 5, 9);
+    }
+    if (roomType === 'carnival') {
+      drawMiniMerchantAt(305, 185, 0.82);
+      drawLotteryMachineAt(480, 185, 0.82);
+      drawLuckyWheelAt(655, 185, 0.82);
+    } else if (roomType === 'lottery') {
+      drawLotteryMachineAt(W / 2, 185, 1.15);
+    } else if (roomType === 'wheel') {
+      drawLuckyWheelAt(W / 2, 185, 1.15);
+    } else if (roomType === 'blackmarket') {
+      drawBlackMerchantAt(W / 2, 185, 1.15);
     }
   }
 
@@ -3125,6 +3555,10 @@
       collapseFloatMenu();
       return;
     }
+    if (key === 'escape' && !event.repeat && state === 'special') {
+      finishSpecial();
+      return;
+    }
     if (key === 'escape' && !event.repeat && state === 'shop') {
       leaveShop();
       return;
@@ -3143,10 +3577,13 @@
   });
   window.addEventListener('keyup', (event) => keys.delete(event.key.toLowerCase()));
   window.addEventListener('blur', () => {
+    saveGame();
     keys.clear();
     mouse.down = false;
     if (state === 'playing') togglePause();
   });
+  window.addEventListener('beforeunload', saveGame);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) saveGame(); });
 
   const joystick = $('joystick');
   const joystickKnob = $('joystickKnob');
@@ -3187,6 +3624,8 @@
   $('hudWeaponSwitch').addEventListener('click', switchWeapon);
 
   $('startBtn').addEventListener('click', startGame);
+  $('continueBtn').addEventListener('click', continueGame);
+  $('saveExitBtn').addEventListener('click', returnToMenu);
   $('againBtn').addEventListener('click', startGame);
   $('dashboardBtn').addEventListener('click', openDashboard);
   $('closeDashboard').addEventListener('click', closeDashboard);
@@ -3219,6 +3658,7 @@
   $('doneLayoutBtn').addEventListener('click', closeLayoutEditor);
   $('resetLayoutBtn').addEventListener('click', resetButtonLayout);
   $('leaveShopBtn').addEventListener('click', leaveShop);
+  $('leaveSpecialBtn').addEventListener('click', finishSpecial);
   $('guideBtn').addEventListener('click', () => $('guideModal').classList.remove('hidden'));
   $('closeGuide').addEventListener('click', closeGuide);
   $('gotItBtn').addEventListener('click', () => {
@@ -3347,6 +3787,7 @@
     $('updateBtn').classList.remove('hidden');
     $('floatUpdateBtn').classList.remove('hidden');
   }
+  updateContinueButton();
   initLayoutEditor();
   applyButtonLayout();
   buildMap();
