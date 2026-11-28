@@ -32,7 +32,7 @@ import javax.net.ssl.HttpsURLConnection;
 import org.json.JSONObject;
 
 public class GameActivity extends Activity {
-    private static final String GAME_URL = "file:///android_asset/index.html?v=1.2.0";
+    private static final String GAME_URL = "file:///android_asset/index.html?v=1.3.0";
     private static final String DEFAULT_FEED = "https://github.com/Xbro7788/neon-ember/releases/latest/download/update.json";
     private static final String UPDATE_FILE = "game-update.apk";
     private WebView game;
