@@ -97,8 +97,15 @@
     crossbow: { name: '穿云弩', short: '弩', icon: '➶', type: 'ranged', damage: 38, rate: 1.7, pellets: 1, spread: 0, speed: 940, pierce: 2, charge: 0.72, color: '#65e3b1' },
     grenade: { name: '榴弹发射器', short: '榴弹', icon: '✹', type: 'ranged', damage: 26, rate: 1.25, pellets: 1, spread: 0.02, speed: 520, pierce: 0, explosive: 72, color: '#ff9466' },
     laser: { name: '棱镜激光枪', short: '激光', icon: '━', type: 'ranged', damage: 24, rate: 3.2, pellets: 1, spread: 0, speed: 1500, pierce: 4, color: '#58e1d2' },
-    sword: { name: '相位刃', short: '相位刃', icon: '†', type: 'melee', damage: 44, rate: 1.8, range: 104, color: '#58e1d2' }
+    burst: { name: '三连发手炮', short: '三连发', icon: '≡', type: 'ranged', damage: 15, rate: 2.0, pellets: 1, spread: 0.02, speed: 820, pierce: 0, burst: 3, color: '#ffd36b' },
+    rocket: { name: '余烬火箭筒', short: '火箭', icon: '➤', type: 'ranged', damage: 52, rate: 0.75, pellets: 1, spread: 0.01, speed: 560, pierce: 0, explosive: 105, color: '#ff9466' },
+    plasma: { name: '等离子喷射器', short: '等离子', icon: '◈', type: 'ranged', damage: 11, rate: 6.5, pellets: 1, spread: 0.055, speed: 680, pierce: 0, color: '#a99aff' },
+    sword: { name: '相位刃', short: '相位刃', icon: '†', type: 'melee', damage: 44, rate: 1.8, range: 104, arc: 1.18, color: '#58e1d2' },
+    hammer: { name: '震地重锤', short: '重锤', icon: '⬟', type: 'melee', damage: 72, rate: 0.9, range: 126, arc: 1.0, shockwave: 88, color: '#ffb36b' },
+    spear: { name: '破阵长枪', short: '长枪', icon: '↑', type: 'melee', damage: 34, rate: 2.1, range: 158, arc: 0.5, thrust: true, color: '#65e3b1' },
+    blades: { name: '双生刃', short: '双刃', icon: '⋈', type: 'melee', damage: 24, rate: 3.4, range: 96, arc: 1.55, color: '#ff7aa8' }
   };
+  const RANDOM_WEAPON_IDS = Object.keys(WEAPONS).filter((id) => id !== 'pulse');
 
   let state = 'menu';
   let elapsed = 0;
@@ -193,7 +200,7 @@
       meleeTimer: 0, meleeAngle: 0, weaponMastery: 1, projectileBonus: 0,
       meleeRadius: 104, meleeEcho: 0, switchBoost: 0, stepTimer: 0,
       moveX: 0, moveY: 0, landingTimer: 0, switchPose: 0,
-      chargeTimer: 0, charging: false,
+      chargeTimer: 0, charging: false, burstQueue: [],
       moving: false, hitFlash: 0
     };
   }
@@ -207,6 +214,7 @@
     const boost = player.switchTimer > 0 ? 1 + player.switchBoost : 1;
     return {
       ...weapon,
+      id: player.weapons[player.currentWeapon],
       damage: weapon.damage * (player.damage / 18) * player.weaponMastery * (roomEvent?.id === 'augmented' ? 1.15 : 1),
       rate: weapon.rate * (player.fireRate / 4.5) * boost,
       pellets: weapon.type === 'melee' ? 1 : weapon.pellets + player.multishot - 1 + player.projectileBonus,
@@ -260,7 +268,7 @@
     runTime = save.runTime || 0;
     upgradeCount = save.upgradeCount || 0;
     upgradeLevels = save.upgradeLevels || {};
-    player = Object.assign(createPlayer(), save.player, { weapons: [...(save.player.weapons || ['pulse', 'sword'])], dashTimer: 0, meleeTimer: 0, invuln: 0 });
+    player = Object.assign(createPlayer(), save.player, { weapons: [...(save.player.weapons || ['pulse', 'sword'])], dashTimer: 0, meleeTimer: 0, invuln: 0, charging: false, chargeTimer: 0, burstQueue: [] });
     initAudio();
     collapseFloatMenu();
     document.querySelector('.app').classList.remove('menu-mode');
@@ -268,6 +276,7 @@
     $('endScreen').classList.add('hidden');
     $('pauseScreen').classList.add('hidden');
     $('upgradeScreen').classList.add('hidden');
+    $('chapterScreen').classList.add('hidden');
     $('shopScreen').classList.add('hidden');
     $('specialScreen').classList.add('hidden');
     $('stageFrame').classList.add('playing');
@@ -291,6 +300,7 @@
     $('pauseScreen').classList.add('hidden');
     $('endScreen').classList.add('hidden');
     $('upgradeScreen').classList.add('hidden');
+    $('chapterScreen').classList.add('hidden');
     $('shopScreen').classList.add('hidden');
     $('specialScreen').classList.add('hidden');
     $('gameStatus').textContent = '存档已保存 · 等待继续冒险';
@@ -754,6 +764,15 @@
       addParticle(player.x + random(-7, 7), player.y + 18, '#6f8d8c', 0.28, 2, random(-15, 15), random(-8, 8));
     }
 
+    for (let i = player.burstQueue.length - 1; i >= 0; i--) {
+      const shot = player.burstQueue[i];
+      shot.delay -= dt;
+      if (shot.delay <= 0) {
+        fireRangedBullet(shot.stats, shot.angle, shot.critical);
+        player.burstQueue.splice(i, 1);
+      }
+    }
+
     const firing = mouse.down || touch.firing || keys.has('j');
     const activeWeapon = getCurrentWeapon();
     if (activeWeapon.charge) {
@@ -765,10 +784,12 @@
       } else if (player.fireTimer > 0) {
         player.charging = false;
         player.chargeTimer = 0;
+    player.burstQueue = [];
       }
     } else {
       player.charging = false;
       player.chargeTimer = 0;
+    player.burstQueue = [];
       if (firing && player.fireTimer <= 0) {
         shoot();
         player.fireTimer = 1 / getWeaponStats().rate;
@@ -805,9 +826,23 @@
     player.muzzle = 0;
     player.charging = false;
     player.chargeTimer = 0;
+    player.burstQueue = [];
     sound('pickup');
     toast(`切换 · ${getCurrentWeapon().name}`);
     updateUI();
+  }
+
+  function fireRangedBullet(stats, angle, critical) {
+    const speed = stats.speed;
+    bullets.push({
+      x: player.x + Math.cos(angle) * 52,
+      y: player.y + Math.sin(angle) * 52,
+      px: player.x, py: player.y,
+      vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed,
+      r: critical ? 4 : 3, damage: stats.damage * (critical ? 2 : 1),
+      life: stats.speed > 1000 ? 1.35 : 1.15, pierce: stats.pierce, critical, hitIds: new Set(), color: stats.color,
+      explosive: stats.explosive || 0, weaponId: stats.id
+    });
   }
 
   function shoot() {
@@ -816,21 +851,22 @@
       meleeAttack(stats);
       return;
     }
+    if (stats.burst) {
+      for (let i = 0; i < stats.burst; i++) {
+        const angle = player.angle + random(-0.018, 0.018);
+        player.burstQueue.push({ delay: i * 0.075, stats, angle, critical: Math.random() < player.crit + (roomEvent?.id === 'lucky' ? 0.15 : 0) });
+      }
+      player.fireTimer = 1 / stats.rate;
+      player.muzzle = 0.06;
+      sound('shoot');
+      return;
+    }
     const count = stats.pellets;
     for (let i = 0; i < count; i++) {
       const offset = (i - (count - 1) / 2) * Math.max(0.055, stats.spread / Math.max(1, count - 1));
       const angle = player.angle + offset + random(-0.012, 0.012);
       const critical = Math.random() < player.crit + (stats.critBonus || 0) + (roomEvent?.id === 'lucky' ? 0.15 : 0);
-      const speed = stats.speed;
-      bullets.push({
-        x: player.x + Math.cos(angle) * 52,
-        y: player.y + Math.sin(angle) * 52,
-        px: player.x, py: player.y,
-        vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed,
-        r: critical ? 4 : 3, damage: stats.damage * (critical ? 2 : 1),
-        life: stats.speed > 1000 ? 1.35 : 1.15, pierce: stats.pierce, critical, hitIds: new Set(), color: stats.color,
-        explosive: stats.explosive || 0
-      });
+      fireRangedBullet(stats, angle, critical);
     }
     player.muzzle = 0.055;
     player.x -= Math.cos(player.angle) * (stats.pellets > 2 ? 3 : 1.2);
@@ -854,6 +890,7 @@
     });
     player.charging = false;
     player.chargeTimer = 0;
+    player.burstQueue = [];
     player.fireTimer = 1 / stats.rate;
     player.muzzle = 0.08;
     burst(player.x + Math.cos(player.angle) * 45, player.y + Math.sin(player.angle) * 45, '#65e3b1', 8 + Math.floor(ratio * 8), 80);
@@ -872,13 +909,18 @@
     player.meleeAngle = player.angle;
     const killsBefore = kills;
     const radius = stats.range;
+    const arc = stats.arc || 1.18;
     for (const enemy of enemies) {
       if (enemy.dead) continue;
       const d = distance(player, enemy);
       const angle = Math.atan2(enemy.y - player.y, enemy.x - player.x);
-      if (d < radius + enemy.r && Math.abs(angleDifference(angle, player.angle)) < 1.18) {
+      if (d < radius + enemy.r && Math.abs(angleDifference(angle, player.angle)) < arc) {
         damageEnemy(enemy, stats.damage, false);
       }
+    }
+    if (stats.shockwave) {
+      explode(player.x + Math.cos(player.angle) * radius * 0.35, player.y + Math.sin(player.angle) * radius * 0.35, stats.shockwave, stats.damage * 0.42, 'player');
+      screenShake = Math.max(screenShake, 5);
     }
     const clearRadius = radius + 38 + (upgradeLevels.meleeRadius || 0) * 8;
     const remainingBullets = [];
@@ -1401,6 +1443,7 @@
     player.fireTimer = 0.1;
     player.charging = false;
     player.chargeTimer = 0;
+    player.burstQueue = [];
     toast(`${replaced ? '已替换' : '拾取'} · ${weapon.name}`);
     addLog(`武器更新：${weapon.name}`);
     updateUI();
@@ -1475,7 +1518,7 @@
     if (target) $('interactWeaponName').textContent = target.label;
   }
 
-  function dropWeapon(x, y, weaponId = choice(['scatter', 'smg', 'rail', 'revolver', 'crossbow', 'grenade', 'laser', 'sword'])) {
+  function dropWeapon(x, y, weaponId = choice(RANDOM_WEAPON_IDS)) {
     drops.push({ type: 'weapon', weaponId, x: clamp(x, 35, W - 35), y: clamp(y, 35, H - 35), vx: random(-150, 150), vy: random(-150, 150), pickupDelay: 1.1, life: 22, phase: random(0, TAU) });
   }
 
@@ -1656,10 +1699,12 @@
     $('leaveSpecialBtn').disabled = false;
     $('leaveSpecialBtn').textContent = roomType === 'carnival' ? '返回集会' : '领取并离开';
     if (activeSpecial.type === 'lottery') {
-      body.innerHTML = `<div class="slot-machine" id="slotMachine"><div class="machine-marquee">SUPER LUCKY</div><div class="slot-reels"><div class="slot-reel">?</div><div class="slot-reel">?</div><div class="slot-reel">?</div></div><div class="machine-lights"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div><button class="primary-button" id="spinLotteryBtn">抽奖 · 10 余烬</button><div class="special-result" id="specialResult"></div>`;
+      const symbols = ['◆', '✦', '†', '♥', '≋', '✹', '◉', '➶', '◈', '↑'];
+      const strip = symbols.concat(symbols).map((symbol) => `<span class="reel-symbol">${symbol}</span>`).join('');
+      body.innerHTML = `<div class="slot-machine" id="slotMachine"><div class="machine-marquee">SUPER LUCKY</div><div class="slot-reels">${[0, 1, 2].map(() => `<div class="slot-reel"><div class="reel-strip">${strip}</div></div>`).join('')}<div class="payline"></div></div><div class="machine-lights"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><div class="slot-lever"><i></i></div><div class="machine-coin">BET 10</div></div><button class="primary-button" id="spinLotteryBtn">抽奖 · 10 余烬</button><div class="special-result" id="specialResult"></div>`;
       $('spinLotteryBtn').addEventListener('click', spinLottery);
     } else if (activeSpecial.type === 'wheel') {
-      body.innerHTML = `<div class="wheel-stage" id="wheelStage"><div class="wheel-pointer"></div><div class="lucky-wheel" id="luckyWheel">${['◆','✦','†','♥','≋','✹'].map((icon, index) => `<span class="wheel-segment" style="transform:rotate(${index * 60}deg)">${icon}</span>`).join('')}<div class="wheel-hub">✦</div></div></div><button class="primary-button" id="spinWheelBtn">免费转动</button><div class="special-result" id="specialResult"></div>`;
+      body.innerHTML = `<div class="wheel-stage" id="wheelStage"><div class="wheel-pointer"></div><div class="lucky-wheel" id="luckyWheel">${['◆','✦','†','♥','≋','✹'].map((icon, index) => `<span class="wheel-segment" style="transform:translate(-50%,-50%) rotate(${index * 60}deg) translateY(calc(var(--wheel-radius, 52px) * -1)) rotate(${-index * 60}deg)">${icon}</span>`).join('')}<div class="wheel-hub">✦</div></div></div><button class="primary-button" id="spinWheelBtn">免费转动</button><div class="special-result" id="specialResult"></div>`;
       $('spinWheelBtn').addEventListener('click', spinWheel);
     } else {
       const offers = [
@@ -1679,7 +1724,7 @@
   function rollSpecialReward(lucky = false) {
     const roll = Math.random();
     if (roll < 0.3) {
-      const weaponId = choice(lucky ? ['scatter', 'smg', 'rail', 'revolver', 'crossbow', 'grenade', 'laser', 'sword'] : ['scatter', 'smg', 'revolver', 'crossbow', 'grenade', 'sword']);
+      const weaponId = choice(RANDOM_WEAPON_IDS);
       return { kind: 'weapon', weaponId, text: `获得武器 · ${WEAPONS[weaponId].name}` };
     }
     if (roll < 0.58) {
@@ -1716,7 +1761,10 @@
     activeSpecial.purchased = true;
     const token = ++specialSpinToken;
     const reward = rollSpecialReward(false);
-    const icons = reward.kind === 'weapon' ? WEAPONS[reward.weaponId].icon : reward.kind === 'upgrade' ? reward.upgrade.icon : reward.kind === 'heal' ? '♥' : reward.kind === 'coins' ? '◆' : '†';
+    const symbols = ['◆', '✦', '†', '♥', '≋', '✹', '◉', '➶', '◈', '↑'];
+    const icon = reward.kind === 'weapon' ? WEAPONS[reward.weaponId].icon : reward.kind === 'upgrade' ? reward.upgrade.icon : reward.kind === 'heal' ? '♥' : reward.kind === 'coins' ? '◆' : '†';
+    const targetIndex = Math.max(0, symbols.indexOf(icon));
+    const targets = [Math.floor(Math.random() * symbols.length), targetIndex, Math.floor(Math.random() * symbols.length)];
     const reels = [...document.querySelectorAll('.slot-reel')];
     const machine = $('slotMachine');
     machine.classList.add('spinning');
@@ -1724,13 +1772,15 @@
     $('spinLotteryBtn').disabled = true;
     $('leaveSpecialBtn').disabled = true;
     $('specialCoins').textContent = coins;
-    [420, 690, 960].forEach((delay, index) => {
+    [850, 1200, 1550].forEach((delay, index) => {
       setTimeout(() => {
         if (token !== specialSpinToken || state !== 'special') return;
         const reel = reels[index];
+        const height = parseFloat(getComputedStyle(reel).getPropertyValue('--reel-height')) || 82;
         reel.classList.remove('spinning');
         reel.classList.add('stop');
-        reel.textContent = index === 1 ? icons : reward.kind === 'coins' ? '◆' : index === 0 ? '✦' : '†';
+        reel.querySelector('.reel-strip').style.transform = `translateY(-${targets[index] * height}px)`;
+        sound('hit');
       }, delay);
     });
     setTimeout(() => {
@@ -1740,7 +1790,7 @@
       applySpecialReward(reward);
       $('spinLotteryBtn').textContent = '已抽奖';
       $('leaveSpecialBtn').disabled = false;
-    }, 1080);
+    }, 1850);
   }
 
   function spinWheel() {
@@ -1774,7 +1824,7 @@
     if (index === 0) {
       player.hp -= 20;
       player.damage *= 1.08;
-      const weaponId = choice(['scatter', 'smg', 'rail', 'revolver', 'crossbow', 'grenade', 'laser', 'sword']);
+      const weaponId = choice(RANDOM_WEAPON_IDS);
       equipWeapon(weaponId);
       activeSpecial.result = `血色交易 · ${WEAPONS[weaponId].name}`;
     } else if (index === 1) {
@@ -1817,17 +1867,30 @@
   function completeChapter() {
     score += 1200 * chapter;
     sound('clear');
+    state = 'chapter';
+    mouse.down = false;
+    touch.firing = false;
+    const finalChapter = chapter >= ROOM_CHAPTERS.length;
+    $('chapterEyebrow').textContent = finalChapter ? 'EXPEDITION COMPLETE' : 'CHAPTER CLEARED';
+    $('chapterTitle').textContent = finalChapter ? '棱镜核心已熄灭' : '章节核心已击破';
+    $('chapterSubtitle').textContent = finalChapter ? '你让整片遗迹重新看见了光。' : '遗迹正在重构，新的道路已经显现。';
+    $('enterChapterBtn').innerHTML = finalChapter ? '完成冒险 <span>→</span>' : '进入下一章节 <span>→</span>';
+    $('chapterScreen').classList.remove('hidden');
+    $('gameStatus').textContent = '章节完成 · 等待玩家确认';
+    addLog(`第 ${chapter} 章节完成，等待进入新的遗迹`);
+  }
+
+  function enterNextChapter() {
+    if (state !== 'chapter') return;
+    $('chapterScreen').classList.add('hidden');
     if (chapter >= ROOM_CHAPTERS.length) {
       endRun(true);
       return;
     }
     pendingChapterAdvance = true;
     state = 'upgrade';
-    mouse.down = false;
-    touch.firing = false;
-    $('gameStatus').textContent = '章节核心已击破 · 选择突破奖励';
+    $('gameStatus').textContent = '章节突破 · 选择奖励';
     showUpgrades();
-    addLog(`第 ${chapter} 章节完成，准备更换遗迹地图`);
   }
 
   function finishRoom() {
@@ -1958,6 +2021,7 @@
     score += 150;
     state = 'playing';
     $('upgradeScreen').classList.add('hidden');
+    $('chapterScreen').classList.add('hidden');
     if (pendingChapterAdvance) {
       chapter++;
       ROOMS = ROOM_CHAPTERS[chapter - 1];
@@ -2061,6 +2125,7 @@
     $('endScreen').classList.add('hidden');
     $('pauseScreen').classList.add('hidden');
     $('upgradeScreen').classList.add('hidden');
+    $('chapterScreen').classList.add('hidden');
     $('shopScreen').classList.add('hidden');
     $('specialScreen').classList.add('hidden');
     $('stageFrame').classList.add('playing');
@@ -2466,32 +2531,50 @@
     ctx.save();
     ctx.translate(x, y);
     ctx.scale(scale, scale);
-    ctx.fillStyle = 'rgba(0,0,0,.34)';
+    ctx.fillStyle = 'rgba(0,0,0,.38)';
     ctx.beginPath();
-    ctx.ellipse(0, 34, 50, 10, 0, 0, TAU);
+    ctx.ellipse(0, 40, 54, 11, 0, 0, TAU);
     ctx.fill();
     ctx.fillStyle = '#241c18';
-    ctx.fillRect(-42, -42, 84, 78);
+    ctx.fillRect(-46, -46, 92, 86);
     ctx.fillStyle = '#6f4932';
-    ctx.fillRect(-36, -36, 72, 66);
+    ctx.fillRect(-41, -41, 82, 76);
     ctx.fillStyle = '#b8844e';
-    ctx.fillRect(-36, -36, 72, 8);
+    ctx.fillRect(-41, -41, 82, 10);
+    ctx.fillStyle = '#2a211c';
+    ctx.fillRect(-35, -25, 70, 39);
     ctx.fillStyle = '#d7f7ef';
-    ctx.fillRect(-29, -20, 58, 28);
+    ctx.fillRect(-30, -21, 60, 30);
+    const icons = ['◆', '✦', '†'];
     for (let i = -1; i <= 1; i++) {
       ctx.fillStyle = '#314f57';
-      ctx.fillRect(i * 18 - 7, -16, 14, 20);
+      ctx.fillRect(i * 19 - 8, -18, 16, 24);
       ctx.fillStyle = i === 0 ? '#ffc36b' : '#58e1d2';
-      ctx.fillRect(i * 18 - 4, -13, 8, 5);
+      ctx.font = 'bold 14px monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText(icons[i + 1], i * 19, 0);
     }
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#ff6e6e';
+    ctx.fillRect(-34, 1, 68, 2);
     ctx.fillStyle = '#2a211c';
-    ctx.fillRect(-22, 17, 44, 12);
+    ctx.fillRect(-25, 21, 50, 15);
     ctx.fillStyle = '#ffc36b';
-    ctx.fillRect(-7, 20, 14, 6);
-    for (let i = 0; i < 7; i++) {
+    ctx.fillRect(-8, 25, 16, 7);
+    ctx.fillStyle = '#120e12';
+    ctx.fillRect(18, 25, 5, 10);
+    ctx.fillStyle = '#d7f7ef';
+    ctx.fillRect(19, 26, 3, 3);
+    for (let i = 0; i < 9; i++) {
       ctx.fillStyle = i % 2 ? '#58e1d2' : '#ffc36b';
-      ctx.fillRect(-30 + i * 10, -44, 5, 5);
+      ctx.fillRect(-36 + i * 9, -49, 5, 5);
     }
+    ctx.fillStyle = '#b8b9b2';
+    ctx.fillRect(48, -15, 6, 35);
+    ctx.fillStyle = '#ff6e6e';
+    ctx.fillRect(44, 14, 15, 15);
+    ctx.fillStyle = '#ffd7d7';
+    ctx.fillRect(47, 17, 5, 5);
     ctx.restore();
   }
 
@@ -2499,27 +2582,49 @@
     ctx.save();
     ctx.translate(x, y);
     ctx.scale(scale, scale);
-    ctx.fillStyle = 'rgba(0,0,0,.34)';
+    ctx.fillStyle = 'rgba(0,0,0,.36)';
     ctx.beginPath();
-    ctx.ellipse(0, 42, 48, 9, 0, 0, TAU);
+    ctx.ellipse(0, 45, 54, 10, 0, 0, TAU);
     ctx.fill();
     ctx.fillStyle = '#3c2b20';
-    ctx.fillRect(-8, 12, 16, 34);
-    ctx.fillRect(-30, 40, 60, 8);
+    ctx.fillRect(-10, 10, 20, 38);
+    ctx.fillRect(-34, 43, 68, 9);
+    ctx.fillStyle = '#6f4932';
+    ctx.fillRect(-7, 12, 14, 34);
+    ctx.fillStyle = '#120e12';
+    ctx.beginPath();
+    ctx.arc(0, -10, 47, 0, TAU);
+    ctx.fill();
     const colors = ['#ffc36b', '#58e1d2', '#a99aff', '#ff7aa8', '#b8f36b', '#ff9466'];
+    const icons = ['◆', '✦', '†', '♥', '≋', '✹'];
     for (let i = 0; i < 6; i++) {
       ctx.fillStyle = colors[i];
       ctx.beginPath();
-      ctx.moveTo(0, -8);
-      ctx.arc(0, -8, 40, i * Math.PI / 3 - Math.PI / 2, (i + 1) * Math.PI / 3 - Math.PI / 2);
+      ctx.moveTo(0, -10);
+      ctx.arc(0, -10, 41, i * Math.PI / 3 - Math.PI / 2, (i + 1) * Math.PI / 3 - Math.PI / 2);
       ctx.closePath();
       ctx.fill();
+      const a = i * Math.PI / 3 - Math.PI / 3;
+      ctx.fillStyle = '#fff7da';
+      ctx.font = 'bold 13px monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText(icons[i], Math.cos(a) * 25, Math.sin(a) * 25 - 5);
     }
+    ctx.textAlign = 'left';
     ctx.fillStyle = '#fff0b0';
     ctx.beginPath();
-    ctx.moveTo(-8, -53); ctx.lineTo(8, -53); ctx.lineTo(0, -42); ctx.closePath(); ctx.fill();
+    ctx.moveTo(-9, -60); ctx.lineTo(9, -60); ctx.lineTo(0, -46); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#5e4730';
+    ctx.beginPath();
+    ctx.arc(0, -10, 10, 0, TAU);
+    ctx.fill();
     ctx.fillStyle = '#f7f0d8';
-    ctx.fillRect(-6, -14, 12, 12);
+    ctx.fillRect(-5, -15, 10, 10);
+    for (let i = 0; i < 8; i++) {
+      const a = i * TAU / 8;
+      ctx.fillStyle = i % 2 ? '#58e1d2' : '#ffc36b';
+      ctx.fillRect(Math.cos(a) * 49 - 2, -10 + Math.sin(a) * 49 - 2, 5, 5);
+    }
     ctx.restore();
   }
 
@@ -2527,29 +2632,54 @@
     ctx.save();
     ctx.translate(x, y);
     ctx.scale(scale, scale);
-    ctx.fillStyle = 'rgba(0,0,0,.4)';
+    ctx.fillStyle = 'rgba(0,0,0,.42)';
     ctx.beginPath();
-    ctx.ellipse(0, 35, 55, 11, 0, 0, TAU);
+    ctx.ellipse(0, 39, 62, 12, 0, 0, TAU);
     ctx.fill();
-    ctx.fillStyle = '#1b1320';
-    ctx.fillRect(-28, -36, 56, 70);
-    ctx.fillStyle = '#39223b';
-    ctx.fillRect(-22, -28, 44, 55);
+    ctx.fillStyle = 'rgba(255,122,168,.07)';
+    ctx.beginPath();
+    ctx.arc(0, -2, 67 + Math.sin(elapsed * 2) * 3, 0, TAU);
+    ctx.fill();
     ctx.fillStyle = '#120e18';
-    ctx.fillRect(-19, -45, 38, 28);
-    ctx.fillStyle = '#ff7aa8';
-    ctx.fillRect(-11, -32, 6, 4);
-    ctx.fillRect(6, -32, 6, 4);
+    ctx.fillRect(-31, -42, 62, 80);
+    ctx.fillStyle = '#39223b';
+    ctx.fillRect(-25, -34, 50, 65);
     ctx.fillStyle = '#5b334f';
-    ctx.fillRect(-48, 8, 96, 22);
+    ctx.fillRect(-21, -27, 11, 50);
+    ctx.fillRect(11, -27, 10, 50);
+    ctx.fillStyle = '#24152c';
+    ctx.fillRect(-8, -20, 16, 42);
+    ctx.fillStyle = '#120e18';
+    ctx.beginPath();
+    ctx.moveTo(-25, -22); ctx.lineTo(-17, -55); ctx.lineTo(17, -55); ctx.lineTo(25, -22); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#d5b7c8';
+    ctx.fillRect(-12, -34, 24, 18);
+    ctx.fillStyle = '#5b334f';
+    ctx.fillRect(-15, -38, 30, 7);
+    ctx.fillStyle = '#ff7aa8';
+    ctx.fillRect(-9, -28, 5, 4);
+    ctx.fillRect(5, -28, 5, 4);
+    ctx.fillStyle = '#2a1724';
+    ctx.fillRect(-7, -20, 15, 3);
+    ctx.fillStyle = '#5b334f';
+    ctx.fillRect(-51, 10, 102, 24);
     ctx.fillStyle = '#8f5578';
-    ctx.fillRect(-48, 8, 96, 5);
+    ctx.fillRect(-51, 10, 102, 6);
     ctx.fillStyle = '#ffc36b';
-    ctx.fillRect(-31, -3, 13, 13);
+    ctx.fillRect(-36, -2, 15, 15);
     ctx.fillStyle = '#a99aff';
-    ctx.fillRect(-5, -8, 14, 18);
+    ctx.fillRect(-8, -7, 17, 21);
     ctx.fillStyle = '#58e1d2';
-    ctx.fillRect(22, -2, 12, 12);
+    ctx.fillRect(25, -1, 14, 15);
+    ctx.fillStyle = '#fff0b0';
+    ctx.fillRect(-32, 1, 6, 7);
+    ctx.fillStyle = '#201128';
+    ctx.fillRect(47, -38, 7, 65);
+    ctx.fillStyle = '#ff7aa8';
+    ctx.fillRect(41, -48, 19, 15);
+    ctx.fillStyle = '#ffd7e5';
+    ctx.fillRect(45, -44, 8, 6);
+    if (Math.random() < 0.08) addParticle(x + random(-35, 35), y - random(20, 55), '#ff7aa8', 0.7, 2, 0, -20);
     ctx.restore();
   }
 
@@ -2557,33 +2687,66 @@
     ctx.save();
     ctx.translate(x, y);
     ctx.scale(scale, scale);
-    ctx.fillStyle = 'rgba(0,0,0,.3)';
+    ctx.fillStyle = 'rgba(0,0,0,.34)';
     ctx.beginPath();
-    ctx.ellipse(0, 30, 48, 9, 0, 0, TAU);
+    ctx.ellipse(0, 34, 53, 10, 0, 0, TAU);
     ctx.fill();
     ctx.fillStyle = '#33271f';
-    ctx.fillRect(-42, -42, 10, 74);
-    ctx.fillRect(32, -42, 10, 74);
+    ctx.fillRect(-45, -44, 10, 80);
+    ctx.fillRect(35, -44, 10, 80);
     ctx.fillStyle = '#6f4932';
-    ctx.fillRect(-48, -46, 96, 11);
+    ctx.fillRect(-51, -49, 102, 13);
     ctx.fillStyle = '#b8844e';
-    ctx.fillRect(-43, -44, 86, 4);
+    ctx.fillRect(-46, -47, 92, 5);
+    for (let i = 0; i < 5; i++) {
+      ctx.fillStyle = i % 2 ? '#ffc36b' : '#6f4932';
+      ctx.fillRect(-45 + i * 18, -36, 18, 8);
+    }
     ctx.fillStyle = '#1b2028';
-    ctx.fillRect(-19, -25, 38, 45);
+    ctx.fillRect(-21, -27, 42, 49);
     ctx.fillStyle = '#5c4335';
-    ctx.fillRect(-15, -20, 30, 34);
+    ctx.fillRect(-17, -22, 34, 38);
+    ctx.fillStyle = '#9a6843';
+    ctx.fillRect(-17, -22, 10, 35);
+    ctx.fillStyle = '#2a201d';
+    ctx.fillRect(-11, -20, 5, 30);
+    ctx.fillRect(7, -20, 5, 30);
     ctx.fillStyle = '#d6b58f';
-    ctx.fillRect(-11, -38, 22, 18);
+    ctx.fillRect(-13, -43, 26, 20);
     ctx.fillStyle = '#1b2028';
-    ctx.fillRect(-15, -45, 30, 10);
+    ctx.fillRect(-17, -53, 34, 12);
+    ctx.fillRect(-10, -61, 20, 10);
     ctx.fillStyle = '#ffc36b';
-    ctx.fillRect(-12, -42, 24, 3);
+    ctx.fillRect(-14, -50, 28, 4);
+    ctx.fillStyle = '#2a201d';
+    ctx.fillRect(-8, -37, 4, 4);
+    ctx.fillRect(5, -37, 4, 4);
+    ctx.fillStyle = '#e7d3b5';
+    ctx.fillRect(-4, -29, 9, 3);
+    const wave = Math.sin(elapsed * 4) * 3;
+    ctx.fillStyle = '#5c4335';
+    ctx.fillRect(18, -20, 9, 23);
+    ctx.fillRect(21, -25 - wave, 7, 11);
+    ctx.fillStyle = '#d6b58f';
+    ctx.fillRect(22, -30 - wave, 6, 7);
     ctx.fillStyle = '#805737';
-    ctx.fillRect(-43, 12, 86, 18);
+    ctx.fillRect(-47, 13, 94, 20);
+    ctx.fillStyle = '#b8844e';
+    ctx.fillRect(-47, 13, 94, 5);
     ctx.fillStyle = '#58e1d2';
-    ctx.fillRect(-28, 0, 9, 12);
+    ctx.fillRect(-32, 0, 10, 14);
     ctx.fillStyle = '#a99aff';
-    ctx.fillRect(18, -2, 10, 14);
+    ctx.fillRect(20, -3, 11, 17);
+    ctx.fillStyle = '#ff9466';
+    ctx.fillRect(-6, 1, 10, 12);
+    ctx.fillStyle = '#3c2b20';
+    ctx.fillRect(-56, -9, 5, 19);
+    ctx.fillRect(-49, -9, 5, 19);
+    ctx.fillRect(-57, -13, 15, 6);
+    ctx.fillStyle = '#ffc36b';
+    ctx.fillRect(-54, -8, 9, 12);
+    ctx.fillStyle = '#fff0b0';
+    ctx.fillRect(-52, -6, 4, 6);
     ctx.restore();
   }
 
@@ -3091,24 +3254,64 @@
     ctx.fillRect(-5, -3, 8, 6);
     ctx.fillStyle = '#58e1d2';
     ctx.fillRect(-5, 2, 8, 2);
+    const id = player.weapons[player.currentWeapon];
     if (weapon.type === 'melee') {
-      if (p.meleeTimer > 0) ctx.rotate((1 - p.meleeTimer / 0.24 - 0.5) * 2.1);
-      else ctx.rotate(-0.55);
-      ctx.fillStyle = '#07121b';
-      ctx.fillRect(-7, -5, 20, 10);
-      ctx.fillStyle = '#263d48';
-      ctx.fillRect(-4, -4, 15, 8);
-      ctx.fillStyle = '#58e1d2';
-      ctx.fillRect(7, -10, 6, 20);
-      ctx.fillStyle = '#b8f36b';
-      ctx.fillRect(12, -8, 5, 16);
-      ctx.fillStyle = '#d9fff2';
-      ctx.fillRect(17, -5, 30, 10);
-      ctx.fillRect(43, -3, 10, 6);
-      ctx.fillStyle = '#58e1d2';
-      ctx.fillRect(20, -3, 26, 3);
-      ctx.fillStyle = '#ffc36b';
-      ctx.fillRect(-8, -7, 5, 14);
+      if (p.meleeTimer > 0) ctx.rotate((1 - p.meleeTimer / 0.24 - 0.5) * (id === 'blades' ? 2.8 : id === 'spear' ? 1.2 : 2.1));
+      else ctx.rotate(id === 'spear' ? -0.18 : -0.55);
+      if (id === 'hammer') {
+        ctx.fillStyle = '#07121b';
+        ctx.fillRect(-10, -5, 30, 10);
+        ctx.fillStyle = '#6f4932';
+        ctx.fillRect(-7, -3, 26, 6);
+        ctx.fillStyle = '#ffb36b';
+        ctx.fillRect(15, -17, 24, 34);
+        ctx.fillStyle = '#d98c4f';
+        ctx.fillRect(19, -13, 16, 26);
+        ctx.fillStyle = '#fff0b0';
+        ctx.fillRect(20, -10, 5, 20);
+        ctx.fillStyle = '#3c2b20';
+        ctx.fillRect(12, -8, 6, 16);
+      } else if (id === 'spear') {
+        ctx.fillStyle = '#07121b';
+        ctx.fillRect(-16, -4, 34, 8);
+        ctx.fillStyle = '#3e6b52';
+        ctx.fillRect(-13, -2, 52, 4);
+        ctx.fillStyle = '#65e3b1';
+        ctx.fillRect(35, -8, 19, 16);
+        ctx.fillStyle = '#d9fff2';
+        ctx.fillRect(48, -5, 12, 10);
+        ctx.fillStyle = '#ffc36b';
+        ctx.fillRect(29, -7, 5, 14);
+      } else if (id === 'blades') {
+        ctx.fillStyle = '#07121b';
+        ctx.fillRect(-8, -11, 16, 22);
+        ctx.fillStyle = '#5c3249';
+        ctx.fillRect(-5, -8, 10, 16);
+        ctx.fillStyle = '#ff7aa8';
+        ctx.fillRect(5, -17, 35, 8);
+        ctx.fillRect(5, 9, 35, 8);
+        ctx.fillStyle = '#ffd7e5';
+        ctx.fillRect(14, -16, 26, 3);
+        ctx.fillRect(14, 10, 26, 3);
+        ctx.fillStyle = '#ffe48a';
+        ctx.fillRect(3, -5, 5, 10);
+      } else {
+        ctx.fillStyle = '#07121b';
+        ctx.fillRect(-7, -5, 20, 10);
+        ctx.fillStyle = '#263d48';
+        ctx.fillRect(-4, -4, 15, 8);
+        ctx.fillStyle = '#58e1d2';
+        ctx.fillRect(7, -10, 6, 20);
+        ctx.fillStyle = '#b8f36b';
+        ctx.fillRect(12, -8, 5, 16);
+        ctx.fillStyle = '#d9fff2';
+        ctx.fillRect(17, -5, 30, 10);
+        ctx.fillRect(43, -3, 10, 6);
+        ctx.fillStyle = '#58e1d2';
+        ctx.fillRect(20, -3, 26, 3);
+        ctx.fillStyle = '#ffc36b';
+        ctx.fillRect(-8, -7, 5, 14);
+      }
       if (p.meleeTimer > 0) {
         ctx.fillStyle = 'rgba(184,243,107,.25)';
         ctx.fillRect(45, -12, 22, 24);
@@ -3119,7 +3322,6 @@
       return;
     }
 
-    const id = player.weapons[player.currentWeapon];
     ctx.fillStyle = '#07121b';
     if (id === 'rail') {
       ctx.fillRect(-12, -7, 20, 14);
@@ -3226,6 +3428,54 @@
       ctx.fillRect(68, -3, 6, 5);
       ctx.fillStyle = '#182d36';
       ctx.fillRect(4, 6, 9, 10);
+    } else if (id === 'burst') {
+      ctx.fillRect(-15, -8, 23, 16);
+      ctx.fillRect(0, -9, 38, 18);
+      ctx.fillRect(34, -7, 20, 14);
+      ctx.fillStyle = '#6f5736';
+      ctx.fillRect(-12, -5, 18, 10);
+      ctx.fillRect(2, -6, 31, 12);
+      ctx.fillStyle = '#ffd36b';
+      ctx.fillRect(12, -3, 17, 5);
+      ctx.fillRect(38, -4, 12, 7);
+      ctx.fillStyle = '#3c2b20';
+      ctx.fillRect(-4, 6, 10, 13);
+      ctx.fillStyle = '#fff0b0';
+      ctx.fillRect(51, -3, 5, 5);
+      ctx.fillStyle = '#b8844e';
+      ctx.fillRect(21, -10, 5, 4);
+      ctx.fillRect(30, -10, 5, 4);
+    } else if (id === 'rocket') {
+      ctx.fillRect(-20, -12, 32, 24);
+      ctx.fillRect(4, -13, 48, 26);
+      ctx.fillRect(47, -10, 22, 20);
+      ctx.fillStyle = '#4f5b45';
+      ctx.fillRect(-17, -9, 25, 18);
+      ctx.fillRect(7, -10, 39, 20);
+      ctx.fillStyle = '#ff9466';
+      ctx.fillRect(16, -6, 22, 10);
+      ctx.fillRect(50, -7, 15, 13);
+      ctx.fillStyle = '#2b211d';
+      ctx.fillRect(-2, 10, 12, 12);
+      ctx.fillStyle = '#fff0b0';
+      ctx.fillRect(63, -5, 7, 9);
+      ctx.fillStyle = '#b8f36b';
+      ctx.fillRect(-23, -8, 5, 16);
+    } else if (id === 'plasma') {
+      ctx.fillRect(-18, -10, 27, 20);
+      ctx.fillRect(0, -12, 40, 24);
+      ctx.fillRect(36, -8, 25, 16);
+      ctx.fillStyle = '#3c3157';
+      ctx.fillRect(-15, -7, 21, 14);
+      ctx.fillRect(2, -9, 33, 18);
+      ctx.fillStyle = '#a99aff';
+      ctx.fillRect(9, -5, 20, 8);
+      ctx.fillRect(40, -4, 17, 6);
+      ctx.fillStyle = '#e2d8ff';
+      ctx.fillRect(55, -3, 7, 5);
+      ctx.fillStyle = '#58e1d2';
+      ctx.fillRect(-8, 7, 10, 11);
+      ctx.fillRect(8, 7, 7, 8);
     } else {
       ctx.fillRect(-10, -8, 18, 15);
       ctx.fillRect(-3, -9, 34, 17);
@@ -3703,7 +3953,39 @@
     context.translate(x, y);
     context.rotate(angle);
     context.scale(scale, scale);
-    if (weaponId === 'sword') {
+    if (weaponId === 'hammer') {
+      context.fillStyle = '#07121b'; context.fillRect(-28, -5, 38, 10);
+      context.fillStyle = '#6f4932'; context.fillRect(-25, -3, 32, 6);
+      context.fillStyle = '#ffb36b'; context.fillRect(7, -20, 28, 40);
+      context.fillStyle = '#d98c4f'; context.fillRect(11, -15, 20, 30);
+      context.fillStyle = '#fff0b0'; context.fillRect(13, -11, 6, 22);
+    } else if (weaponId === 'spear') {
+      context.fillStyle = '#07121b'; context.fillRect(-32, -4, 62, 8);
+      context.fillStyle = '#3e6b52'; context.fillRect(-29, -2, 58, 4);
+      context.fillStyle = '#65e3b1'; context.fillRect(24, -11, 24, 22);
+      context.fillStyle = '#d9fff2'; context.fillRect(40, -7, 15, 14);
+      context.fillStyle = '#ffc36b'; context.fillRect(17, -9, 6, 18);
+    } else if (weaponId === 'blades') {
+      context.fillStyle = '#07121b'; context.fillRect(-18, -12, 15, 24);
+      context.fillStyle = '#5c3249'; context.fillRect(-15, -9, 10, 18);
+      context.fillStyle = '#ff7aa8'; context.fillRect(-3, -20, 40, 9); context.fillRect(-3, 11, 40, 9);
+      context.fillStyle = '#ffd7e5'; context.fillRect(7, -19, 30, 3); context.fillRect(7, 12, 30, 3);
+    } else if (weaponId === 'burst') {
+      context.fillStyle = '#07121b'; context.fillRect(-28, -9, 25, 18); context.fillRect(-8, -10, 43, 20); context.fillRect(31, -8, 24, 16);
+      context.fillStyle = '#6f5736'; context.fillRect(-25, -6, 20, 12); context.fillRect(-5, -7, 34, 14);
+      context.fillStyle = '#ffd36b'; context.fillRect(6, -4, 20, 6); context.fillRect(34, -5, 15, 8);
+      context.fillStyle = '#3c2b20'; context.fillRect(-9, 7, 11, 14);
+    } else if (weaponId === 'rocket') {
+      context.fillStyle = '#07121b'; context.fillRect(-34, -14, 36, 28); context.fillRect(-4, -15, 54, 30); context.fillRect(45, -12, 27, 24);
+      context.fillStyle = '#4f5b45'; context.fillRect(-31, -11, 29, 22); context.fillRect(-1, -12, 43, 24);
+      context.fillStyle = '#ff9466'; context.fillRect(11, -7, 26, 12); context.fillRect(47, -9, 18, 16);
+      context.fillStyle = '#2b211d'; context.fillRect(-7, 12, 13, 13);
+    } else if (weaponId === 'plasma') {
+      context.fillStyle = '#07121b'; context.fillRect(-30, -12, 30, 24); context.fillRect(-6, -14, 46, 28); context.fillRect(36, -10, 30, 20);
+      context.fillStyle = '#3c3157'; context.fillRect(-27, -9, 24, 18); context.fillRect(-3, -11, 39, 22);
+      context.fillStyle = '#a99aff'; context.fillRect(5, -6, 24, 10); context.fillRect(40, -5, 21, 8);
+      context.fillStyle = '#e2d8ff'; context.fillRect(59, -4, 8, 6);
+    } else if (weaponId === 'sword') {
       context.fillStyle = '#07121b';
       context.fillRect(-24, -5, 18, 10);
       context.fillStyle = '#263d48';
@@ -4175,6 +4457,7 @@
   $('doneLayoutBtn').addEventListener('click', closeLayoutEditor);
   $('resetLayoutBtn').addEventListener('click', resetButtonLayout);
   $('leaveShopBtn').addEventListener('click', leaveShop);
+  $('enterChapterBtn').addEventListener('click', enterNextChapter);
   $('leaveSpecialBtn').addEventListener('click', finishSpecial);
   $('guideBtn').addEventListener('click', () => $('guideModal').classList.remove('hidden'));
   $('closeGuide').addEventListener('click', closeGuide);
