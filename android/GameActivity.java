@@ -101,7 +101,7 @@ public class GameActivity extends Activity {
         input.setHint("https://…/update.json");
         input.setText(preferences.getString("feed", DEFAULT_FEED));
         new AlertDialog.Builder(this).setTitle("检查游戏更新")
-            .setMessage("默认从 Neon Ember 的 GitHub Pages 检查更新。")
+            .setMessage("默认从 Neon Ember 的 GitHub Release 检查更新。")
             .setView(input).setNegativeButton("取消", null)
             .setPositiveButton("检查", (dialog, which) -> {
                 String address = input.getText().toString().trim();
