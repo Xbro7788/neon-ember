@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#080d16" />
   <title>霓虹余烬 · 像素肉鸽</title>
-  <link rel="stylesheet" href="styles.css?v=1.3.4" />
+  <link rel="stylesheet" href="styles.css?v=1.4.0" />
 </head>
 <body>
   <div class="ambient ambient-one"></div>
@@ -127,6 +127,17 @@
                 <p id="upgradeSubtitle">选择一项强化，继续向遗迹深处前进。</p>
                 <div class="upgrade-cards" id="upgradeCards"></div>
                 <small class="keyboard-hint">按 <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> 快速选择</small>
+              </div>
+            </div>
+
+            <div class="overlay chapter-screen hidden" id="chapterScreen">
+              <div class="chapter-content">
+                <div class="chapter-shards" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+                <div class="chapter-core">✦</div>
+                <div class="eyebrow" id="chapterEyebrow">CHAPTER CLEARED</div>
+                <h2 id="chapterTitle">章节核心已击破</h2>
+                <p id="chapterSubtitle">遗迹正在重构，新的道路已经显现。</p>
+                <button class="primary-button" id="enterChapterBtn">进入下一章节 <span>→</span></button>
               </div>
             </div>
 
@@ -280,6 +291,6 @@
     </div>
   </div>
 
-  <script src="game.js?v=1.3.4"></script>
+  <script src="game.js?v=1.4.0"></script>
 </body>
 </html>
