@@ -75,6 +75,7 @@
             </div>
             <div><h3 id="weaponName">脉冲步枪</h3><p id="weaponDesc">稳定连射 · 无限弹药</p></div>
           </div>
+          <div class="weapon-slots"><span id="weaponSlot0">I · 脉冲步枪</span><span id="weaponSlot1">II · 相位刃</span></div>
           <div class="mod-slots"><span class="filled">I</span><span class="filled">II</span><span class="filled">III</span><span class="empty">+</span></div>
         </section>
 
@@ -101,6 +102,7 @@
                 <div class="hud-dash" id="hudDash"><span>↯</span><b id="hudDashText">闪避就绪</b></div>
               </div>
               <div class="hud-resources"><span class="hud-coin">◆ <b id="hudCoinCount">0</b></span><span class="hud-kill">× <b id="hudKillCount">0</b></span></div>
+              <button class="hud-weapon" id="hudWeaponSwitch" aria-label="切换武器"><span id="hudWeaponIcon">✦</span><span id="hudWeaponName">脉冲步枪</span><kbd>Q</kbd></button>
             </div>
 
             <div class="menu-screen" id="menuScreen">
@@ -153,6 +155,7 @@
             <div class="touch-controls" id="touchControls">
               <div class="joystick" id="joystick" data-layout-key="joystick" data-label="移动摇杆"><span id="joystickKnob"></span></div>
               <button class="touch-dash" id="touchDash" data-layout-key="dash" data-label="闪避" aria-label="闪避">↯</button>
+              <button class="touch-switch" id="touchSwitch" data-layout-key="switch" data-label="换枪" aria-label="切换武器">Q</button>
               <button class="touch-fire" id="touchFire" data-layout-key="fire" data-label="射击" aria-label="射击"><span>◎</span></button>
             </div>
 
