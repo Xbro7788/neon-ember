@@ -121,15 +121,37 @@ public class GameActivity extends Activity {
     }
 
     private static HttpsURLConnection connect(URL url) throws Exception {
-        HttpsURLConnection connection = (HttpsURLConnection) url.openConnection();
-        connection.setInstanceFollowRedirects(false);
-        connection.setConnectTimeout(12000);
-        connection.setReadTimeout(15000);
-        if (connection.getResponseCode() != 200) {
-            connection.disconnect();
-            throw new IllegalStateException("发布服务器返回错误");
+        URL current = url;
+        for (int redirects = 0; redirects < 6; redirects++) {
+            HttpsURLConnection connection = (HttpsURLConnection) current.openConnection();
+            connection.setInstanceFollowRedirects(false);
+            connection.setConnectTimeout(12000);
+            connection.setReadTimeout(15000);
+            int status = connection.getResponseCode();
+            if (status / 100 == 3) {
+                String location = connection.getHeaderField("Location");
+                connection.disconnect();
+                if (location == null) throw new IllegalStateException("更新服务器缺少跳转地址");
+                URL next = secureUrl(new URL(current, location).toString());
+                if (!isAllowedRedirect(current.getHost(), next.getHost())) {
+                    throw new IllegalStateException("更新服务器跳转目标不受信任");
+                }
+                current = next;
+                continue;
+            }
+            if (status != 200) {
+                connection.disconnect();
+                throw new IllegalStateException("发布服务器返回错误 " + status);
+            }
+            return connection;
         }
-        return connection;
+        throw new IllegalStateException("更新服务器跳转次数过多");
+    }
+
+    private static boolean isAllowedRedirect(String fromHost, String toHost) {
+        return toHost.equals(fromHost)
+            || toHost.equals("github.com") || toHost.endsWith(".github.com")
+            || toHost.equals("githubusercontent.com") || toHost.endsWith(".githubusercontent.com");
     }
 
     private void check(String address) {
