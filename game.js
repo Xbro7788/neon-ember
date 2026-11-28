@@ -93,6 +93,15 @@
   let audioContext = null;
   let muted = false;
   let dashboardPausedGame = false;
+  let layoutMode = false;
+  let layoutDrag = null;
+  const LAYOUT_STORAGE_KEY = 'neonEmberButtonLayoutV1';
+  const DEFAULT_BUTTON_LAYOUT = {
+    joystick: { x: 0.12, y: 0.8 }, fire: { x: 0.88, y: 0.8 }, dash: { x: 0.74, y: 0.87 },
+    dashboard: { x: 0.94, y: 0.13 }, sound: { x: 0.94, y: 0.22 }, pause: { x: 0.94, y: 0.31 },
+    layout: { x: 0.94, y: 0.4 }, update: { x: 0.94, y: 0.49 }
+  };
+  let buttonLayout = loadButtonLayout();
 
   let player = createPlayer();
   let enemies = [];
@@ -1109,6 +1118,8 @@
 
   function startGame() {
     initAudio();
+    document.querySelector('.app').classList.remove('menu-mode');
+    if (layoutMode) closeLayoutEditor();
     if (!$('dashboardDrawer').classList.contains('hidden')) {
       $('dashboardDrawer').classList.add('hidden');
       $('drawerBackdrop').classList.add('hidden');
@@ -2142,6 +2153,10 @@
       closeGuide();
       return;
     }
+    if (key === 'escape' && !event.repeat && layoutMode) {
+      closeLayoutEditor();
+      return;
+    }
     if (key === 'escape' && !event.repeat && !$('dashboardDrawer').classList.contains('hidden')) {
       closeDashboard();
       return;
@@ -2200,13 +2215,29 @@
   $('pauseBtn').addEventListener('click', togglePause);
   $('resumeBtn').addEventListener('click', togglePause);
   $('restartBtn').addEventListener('click', startGame);
-  $('soundBtn').addEventListener('click', () => {
+  function syncSoundButtons() {
+    for (const id of ['soundBtn', 'floatSoundBtn']) {
+      $(id).classList.toggle('muted', muted);
+      $(id).setAttribute('aria-label', muted ? '开启音效' : '关闭音效');
+    }
+  }
+
+  function toggleSound() {
     muted = !muted;
-    $('soundBtn').classList.toggle('muted', muted);
-    $('soundBtn').setAttribute('aria-label', muted ? '开启音效' : '关闭音效');
+    syncSoundButtons();
     if (!muted) initAudio();
-  });
+  }
+
+  $('soundBtn').addEventListener('click', toggleSound);
+  $('floatSoundBtn').addEventListener('click', toggleSound);
   $('updateBtn').addEventListener('click', () => window.VaultAndroid?.checkForUpdate());
+  $('floatUpdateBtn').addEventListener('click', () => window.VaultAndroid?.checkForUpdate());
+  $('floatDashboardBtn').addEventListener('click', openDashboard);
+  $('floatPauseBtn').addEventListener('click', togglePause);
+  $('floatLayoutBtn').addEventListener('click', openLayoutEditor);
+  $('pauseLayoutBtn').addEventListener('click', openLayoutEditor);
+  $('doneLayoutBtn').addEventListener('click', closeLayoutEditor);
+  $('resetLayoutBtn').addEventListener('click', resetButtonLayout);
   $('guideBtn').addEventListener('click', () => $('guideModal').classList.remove('hidden'));
   $('closeGuide').addEventListener('click', closeGuide);
   $('gotItBtn').addEventListener('click', () => {
@@ -2215,11 +2246,115 @@
   });
   $('guideModal').addEventListener('click', (event) => { if (event.target === $('guideModal')) closeGuide(); });
 
+  function loadButtonLayout() {
+    const merged = JSON.parse(JSON.stringify(DEFAULT_BUTTON_LAYOUT));
+    try {
+      const saved = JSON.parse(localStorage.getItem(LAYOUT_STORAGE_KEY) || 'null');
+      if (!saved) return merged;
+      for (const key of Object.keys(DEFAULT_BUTTON_LAYOUT)) {
+        if (Number.isFinite(saved[key]?.x) && Number.isFinite(saved[key]?.y)) {
+          merged[key] = { x: clamp(saved[key].x, 0.04, 0.96), y: clamp(saved[key].y, 0.04, 0.96) };
+        }
+      }
+    } catch (_) {}
+    return merged;
+  }
+
+  function applyButtonLayout() {
+    const wrap = $('canvasWrap');
+    const rect = wrap.getBoundingClientRect();
+    document.querySelectorAll('[data-layout-key]').forEach((element) => {
+      const key = element.dataset.layoutKey;
+      const position = buttonLayout[key] || DEFAULT_BUTTON_LAYOUT[key];
+      if (!position) return;
+      const marginX = Math.min(0.2, (element.offsetWidth || 70) / 2 / Math.max(1, rect.width) + 0.01);
+      const marginY = Math.min(0.2, (element.offsetHeight || 50) / 2 / Math.max(1, rect.height) + 0.01);
+      element.style.left = `${clamp(position.x, marginX, 1 - marginX) * 100}%`;
+      element.style.top = `${clamp(position.y, marginY, 1 - marginY) * 100}%`;
+      element.style.right = 'auto';
+      element.style.bottom = 'auto';
+    });
+  }
+
+  function saveButtonLayout() {
+    try { localStorage.setItem(LAYOUT_STORAGE_KEY, JSON.stringify(buttonLayout)); } catch (_) {}
+  }
+
+  function openLayoutEditor() {
+    if (layoutMode) return;
+    if (state === 'playing') togglePause();
+    layoutMode = true;
+    $('pauseScreen').classList.add('hidden');
+    $('layoutScreen').classList.remove('hidden');
+    $('stageFrame').classList.add('layout-editing');
+    requestAnimationFrame(applyButtonLayout);
+  }
+
+  function closeLayoutEditor() {
+    if (!layoutMode) return;
+    layoutMode = false;
+    layoutDrag = null;
+    $('layoutScreen').classList.add('hidden');
+    $('stageFrame').classList.remove('layout-editing');
+    if (state === 'paused') $('pauseScreen').classList.remove('hidden');
+    saveButtonLayout();
+  }
+
+  function resetButtonLayout() {
+    buttonLayout = JSON.parse(JSON.stringify(DEFAULT_BUTTON_LAYOUT));
+    applyButtonLayout();
+    saveButtonLayout();
+  }
+
+  function initLayoutEditor() {
+    document.querySelectorAll('[data-layout-key]').forEach((element) => {
+      element.addEventListener('pointerdown', (event) => {
+        if (!layoutMode) return;
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        element.setPointerCapture(event.pointerId);
+        layoutDrag = { key: element.dataset.layoutKey, element, pointerId: event.pointerId };
+      }, true);
+      element.addEventListener('pointermove', (event) => {
+        if (!layoutMode || !layoutDrag || layoutDrag.pointerId !== event.pointerId) return;
+        event.preventDefault();
+        const rect = $('canvasWrap').getBoundingClientRect();
+        const marginX = Math.min(0.2, element.offsetWidth / 2 / rect.width + 0.01);
+        const marginY = Math.min(0.2, element.offsetHeight / 2 / rect.height + 0.01);
+        const position = {
+          x: clamp((event.clientX - rect.left) / rect.width, marginX, 1 - marginX),
+          y: clamp((event.clientY - rect.top) / rect.height, marginY, 1 - marginY)
+        };
+        buttonLayout[layoutDrag.key] = position;
+        element.style.left = `${position.x * 100}%`;
+        element.style.top = `${position.y * 100}%`;
+      });
+      element.addEventListener('pointerup', (event) => {
+        if (!layoutMode || !layoutDrag || layoutDrag.pointerId !== event.pointerId) return;
+        event.preventDefault();
+        layoutDrag = null;
+        saveButtonLayout();
+      });
+      element.addEventListener('pointercancel', () => { if (layoutMode) layoutDrag = null; });
+    });
+    document.addEventListener('click', (event) => {
+      if (layoutMode && event.target.closest('[data-layout-key]')) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+      }
+    }, true);
+  }
+
   function closeGuide() {
     $('guideModal').classList.add('hidden');
   }
 
-  if (window.VaultAndroid) $('updateBtn').classList.remove('hidden');
+  if (window.VaultAndroid) {
+    $('updateBtn').classList.remove('hidden');
+    $('floatUpdateBtn').classList.remove('hidden');
+  }
+  initLayoutEditor();
+  applyButtonLayout();
   buildMap();
   resizeCanvas();
   if ('ResizeObserver' in window) new ResizeObserver(resizeCanvas).observe($('canvasWrap'));
