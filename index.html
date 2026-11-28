@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#080d16" />
   <title>霓虹余烬 · 像素肉鸽</title>
-  <link rel="stylesheet" href="styles.css?v=1.1.6" />
+  <link rel="stylesheet" href="styles.css?v=1.2.0" />
 </head>
 <body>
   <div class="ambient ambient-one"></div>
@@ -102,7 +102,7 @@
               <div class="hud-resources"><span class="hud-coin">◆ <b id="hudCoinCount">0</b></span><span class="hud-kill">× <b id="hudKillCount">0</b></span></div>
               <button class="hud-weapon" id="hudWeaponSwitch" aria-label="切换武器"><span id="hudWeaponIcon">✦</span><span id="hudWeaponName">脉冲步枪</span><kbd>Q</kbd></button>
             </div>
-            <div class="interact-prompt hidden" id="interactPrompt"><kbd>E</kbd><span>拾取 <b id="interactWeaponName">武器</b></span></div>
+            <div class="interact-prompt hidden" id="interactPrompt"><kbd>E</kbd><span><b id="interactWeaponName">拾取武器</b></span></div>
 
             <div class="menu-screen" id="menuScreen">
               <div class="menu-content">
@@ -267,7 +267,7 @@
       <div class="eyebrow">FIELD MANUAL</div>
       <h2 id="guideTitle">冒险者手册</h2>
       <div class="guide-grid">
-        <div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd><h3>移动与探索</h3><p>方向键同样可用。靠近武器后按 E 或点触控按钮主动拾取。</p></div>
+        <div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd><h3>移动与探索</h3><p>方向键同样可用。武器、宝箱、商人和传送门都需按 E 或点触控按钮确认。</p></div>
         <div><kbd>鼠标左键</kbd><h3>瞄准与射击</h3><p>按住鼠标持续开火，也可按 J 射击。手机端自动瞄准最近敌人。</p></div>
         <div><kbd>SPACE</kbd><h3>相位闪避</h3><p>冲刺期间无敌，可穿过子弹。冷却 2.4 秒。</p></div>
         <div><kbd>ESC</kbd><h3>暂停与布局</h3><p>暂停后可自定义按钮位置；手机端拖动摇杆、射击和闪避按钮即可保存。</p></div>
@@ -277,6 +277,6 @@
     </div>
   </div>
 
-  <script src="game.js?v=1.1.6"></script>
+  <script src="game.js?v=1.2.0"></script>
 </body>
 </html>
