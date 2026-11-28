@@ -177,16 +177,18 @@ kbd { font-family: monospace; font-size: 9px; border: 1px solid rgba(255,255,255
 .upgrade-content { width: min(780px, 96%); text-align: center; animation: riseIn .35s ease both; }
 .upgrade-content h2, .pause-card h2, .end-card h2, .guide-card h2 { font-size: 27px; margin: 12px 0 8px; letter-spacing: 2px; }
 .upgrade-content > p, .pause-card > p, .end-card > p { color: #80949f; font-size: 10px; margin: 0 0 22px; }
-.upgrade-cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 13px; margin-bottom: 20px; }
-.upgrade-card { border: 1px solid rgba(143,171,188,.2); border-radius: 10px; padding: 18px 14px 15px; background: linear-gradient(150deg, rgba(28,42,57,.96), rgba(13,22,33,.96)); color: var(--text); text-align: left; position: relative; overflow: hidden; transition: transform .18s, border-color .18s, box-shadow .18s; }
-.upgrade-card::before { content: ""; position: absolute; height: 90px; width: 90px; border-radius: 50%; background: var(--card-color, var(--mint)); filter: blur(45px); opacity: .1; top: -25px; right: -25px; }
-.upgrade-card:hover { transform: translateY(-5px); border-color: var(--card-color, var(--mint)); box-shadow: 0 12px 28px rgba(0,0,0,.25); }
-.upgrade-card .card-key { position: absolute; right: 10px; top: 10px; color: #506874; font: 9px monospace; }
-.upgrade-card .card-icon { width: 43px; height: 43px; border: 1px solid color-mix(in srgb, var(--card-color, var(--mint)) 35%, transparent); background: color-mix(in srgb, var(--card-color, var(--mint)) 8%, transparent); color: var(--card-color, var(--mint)); display: grid; place-items: center; border-radius: 8px; font-size: 21px; margin-bottom: 14px; }
-.upgrade-card .card-rarity { font: 7px monospace; letter-spacing: 1.4px; color: var(--card-color, var(--mint)); }
-.upgrade-card h3 { font-size: 14px; margin: 7px 0 8px; letter-spacing: .5px; }
-.upgrade-card p { font-size: 9px; line-height: 1.7; color: #8196a1; margin: 0; min-height: 31px; }
-.upgrade-card .card-level { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); font-size: 8px; color: #526c78; display: flex; justify-content: space-between; }
+.upgrade-cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-bottom: 22px; perspective: 1000px; }
+.upgrade-card { min-height: 238px; border: 1px solid rgba(143,171,188,.24); border-radius: 14px; padding: 22px 18px 17px; background: linear-gradient(155deg, rgba(31,47,63,.98), rgba(12,21,32,.98)); color: var(--text); text-align: left; position: relative; overflow: hidden; transform-style: preserve-3d; box-shadow: 0 16px 30px rgba(0,0,0,.2), inset 0 1px 0 rgba(255,255,255,.04); transition: transform .22s ease, border-color .22s, box-shadow .22s; animation: cardIn .42s ease both; }
+.upgrade-card::before { content: ""; position: absolute; height: 130px; width: 130px; border-radius: 50%; background: var(--card-color, var(--mint)); filter: blur(52px); opacity: .14; top: -38px; right: -38px; }
+.upgrade-card::after { content: ""; position: absolute; inset: -40% auto auto -60%; width: 45%; height: 180%; transform: rotate(24deg); background: linear-gradient(90deg, transparent, rgba(255,255,255,.09), transparent); transition: left .55s ease; pointer-events: none; }
+.upgrade-card:hover { transform: translateY(-9px) rotateX(3deg) rotateY(-2deg); border-color: var(--card-color, var(--mint)); box-shadow: 0 24px 46px rgba(0,0,0,.32), 0 0 26px color-mix(in srgb, var(--card-color, var(--mint)) 14%, transparent); }
+.upgrade-card:hover::after { left: 130%; }
+.upgrade-card .card-key { position: absolute; right: 13px; top: 13px; color: #607984; font: 10px monospace; }
+.upgrade-card .card-icon { width: 54px; height: 54px; border: 1px solid color-mix(in srgb, var(--card-color, var(--mint)) 42%, transparent); background: linear-gradient(145deg, color-mix(in srgb, var(--card-color, var(--mint)) 15%, transparent), rgba(255,255,255,.02)); color: var(--card-color, var(--mint)); display: grid; place-items: center; border-radius: 12px; font-size: 27px; margin-bottom: 19px; box-shadow: 0 8px 22px rgba(0,0,0,.2), inset 0 1px 0 rgba(255,255,255,.08); animation: iconFloat 3s ease-in-out infinite; }
+.upgrade-card .card-rarity { font: 8px monospace; letter-spacing: 1.6px; color: var(--card-color, var(--mint)); }
+.upgrade-card h3 { font-size: 17px; margin: 9px 0 10px; letter-spacing: .7px; }
+.upgrade-card p { font-size: 10px; line-height: 1.8; color: #91a5af; margin: 0; min-height: 54px; }
+.upgrade-card .card-level { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line); font-size: 9px; color: #607984; display: flex; justify-content: space-between; }
 .keyboard-hint { color: #5c7480; font-size: 8px; }
 .keyboard-hint kbd { font-size: 8px; }
 
@@ -293,6 +295,8 @@ kbd { font-family: monospace; font-size: 9px; border: 1px solid rgba(255,255,255
 @keyframes riseIn { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: translateY(0); } }
 @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
 @keyframes drawerIn { from { opacity: 0; transform: translateX(24px); } to { opacity: 1; transform: translateX(0); } }
+@keyframes cardIn { from { opacity: 0; transform: translateY(22px) rotateX(8deg) scale(.96); } to { opacity: 1; transform: translateY(0) rotateX(0) scale(1); } }
+@keyframes iconFloat { 0%,100% { transform: translateY(0) rotate(-2deg); } 50% { transform: translateY(-5px) rotate(2deg); } }
 @keyframes banner { 0% { opacity: 0; transform: scale(.93); } 15%,75% { opacity: 1; transform: scale(1); } 100% { opacity: 0; transform: scale(1.03); } }
 
 @media (max-width: 1280px) {
@@ -432,7 +436,10 @@ html, body { height: 100%; overflow: hidden; }
   .menu-content .primary-button { min-height: 46px; min-width: 190px; }
   .menu-content .text-button { margin-top: 16px; }
   .hud-vitals { width: 145px; }
+  .hud-weapon { top: 8px; height: 26px; font-size: 8px; padding: 0 8px; }
+  .touch-switch { width: 40px; height: 40px; font-size: 11px; }
   .upgrade-content { transform: none; }
+  .upgrade-card { min-height: 190px; }
 }
 
 @media (max-height: 520px) and (orientation: landscape) {
@@ -454,6 +461,19 @@ html, body { height: 100%; overflow: hidden; }
 .float-action:hover { color: var(--mint); border-color: rgba(184,243,107,.45); background: rgba(17,31,39,.9); }
 .float-action svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .float-action.muted .sound-waves { display: none; }
+#floatDashboardBtn { right: 12px; top: 52px; }
+#floatSoundBtn { right: 12px; top: 100px; }
+#floatPauseBtn { right: 12px; top: 148px; }
+#floatLayoutBtn { right: 12px; top: 196px; }
+#floatUpdateBtn { right: 12px; top: 244px; }
+.hud-weapon { position: absolute; top: 16px; left: 50%; transform: translateX(-50%); height: 30px; display: inline-flex; align-items: center; gap: 8px; padding: 0 10px; color: #d7e6e5; background: rgba(8,16,24,.76); border: 1px solid rgba(88,225,210,.2); border-radius: 7px; font-size: 9px; backdrop-filter: blur(4px); pointer-events: none; }
+.stage-frame.playing .hud-weapon { pointer-events: auto; }
+.hud-weapon > span:first-child { color: var(--cyan); font-size: 14px; }
+.hud-weapon kbd { font-size: 7px; color: #78909b; }
+.weapon-slots { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 12px; }
+.weapon-slots span { padding: 7px 6px; border: 1px solid var(--line); border-radius: 5px; color: #728994; font-size: 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.weapon-slots span.active { color: var(--cyan); border-color: rgba(88,225,210,.32); background: rgba(88,225,210,.07); }
+.touch-switch { position: absolute; width: 44px; height: 44px; border-radius: 50%; pointer-events: auto; touch-action: none; color: #d9e7e6; background: rgba(9,17,25,.5); border: 1px solid rgba(255,195,107,.3); font: 12px monospace; }
 .layout-screen { position: absolute; inset: 0; z-index: 8; pointer-events: none; background: rgba(4,9,15,.42); backdrop-filter: blur(1px); }
 .layout-card { position: absolute; left: 50%; bottom: max(14px, env(safe-area-inset-bottom)); transform: translateX(-50%); width: min(560px, calc(100% - 24px)); padding: 14px 16px; border: 1px solid rgba(184,243,107,.22); border-radius: 12px; background: rgba(11,21,31,.94); box-shadow: 0 18px 50px rgba(0,0,0,.35); display: flex; align-items: center; justify-content: space-between; gap: 16px; pointer-events: auto; }
 .layout-card h2 { margin: 0 0 5px; font-size: 16px; letter-spacing: 1px; }
