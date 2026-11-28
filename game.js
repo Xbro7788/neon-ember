@@ -19,11 +19,12 @@
     { name: '余烬前哨', type: 'combat', waves: 2, label: '战斗房', modifier: '不稳定的余烬', desc: '敌人被击败后有几率掉落治疗核心。', floor: '#101b25', tile: '#14222d', accent: '#b8f36b' },
     { name: '回声温室', type: 'combat', waves: 2, label: '战斗房', modifier: '急速进化', desc: '遗迹生物移动速度提升 15%。', floor: '#10201f', tile: '#162b28', accent: '#65e3b1' },
     { name: '遗落宝库', type: 'treasure', waves: 0, label: '宝箱房', modifier: '沉睡的馈赠', desc: '靠近古老宝箱，免费获取一项随机强化。', floor: '#191b25', tile: '#232536', accent: '#ffc36b' },
-    { name: '熔铸回廊', type: 'elite', waves: 2, label: '精英房', modifier: '加固甲壳', desc: '精英敌人生命值提升，数量更多，奖励也更丰厚。', floor: '#211a1b', tile: '#2b2222', accent: '#ff9466' },
-    { name: '逆光圣所', type: 'combat', waves: 2, label: '战斗房', modifier: '双重回响', desc: '远程敌人会发射额外的扇形弹。', floor: '#171b2a', tile: '#20263a', accent: '#a99aff' },
+    { name: '旅行商队', type: 'shop', waves: 0, label: '商人房', modifier: '旅行商人', desc: '使用余烬购买武器、强化或治疗，交易后离开。', floor: '#211c19', tile: '#2b2520', accent: '#ffc36b' },
+    { name: '熔铸回廊', type: 'elite', waves: 2, label: '精英房', modifier: '加固甲壳', desc: '精英敌人生命值提升，数量更多，奖励也更丰厚。', floor: '#211a1b', tile: '#2b2222', accent: '#ff9466', doubleShot: false },
+    { name: '逆光圣所', type: 'combat', waves: 2, label: '战斗房', modifier: '双重回响', desc: '远程敌人会发射额外的扇形弹。', floor: '#171b2a', tile: '#20263a', accent: '#a99aff', doubleShot: true },
     { name: '灼热王座', type: 'trap', waves: 2, label: '陷阱房', modifier: '天罚领域', desc: '定时降下灼热裂隙，注意地面预警。', floor: '#241b1b', tile: '#302323', accent: '#ff756c' },
     { name: '静默营地', type: 'rest', waves: 0, label: '营地', modifier: '余烬篝火', desc: '靠近篝火恢复 35 点生命，并获得一项强化。', floor: '#111f22', tile: '#182a2d', accent: '#65e3b1' },
-    { name: '棱镜回廊', type: 'elite', waves: 2, label: '精英房', modifier: '镜像守卫', desc: '精英守卫成组出现，击破它们才能开启出口。', floor: '#1b1930', tile: '#252342', accent: '#a99aff' },
+    { name: '棱镜回廊', type: 'elite', waves: 2, label: '精英房', modifier: '镜像守卫', desc: '精英守卫成组出现，击破它们才能开启出口。', floor: '#1b1930', tile: '#252342', accent: '#a99aff', doubleShot: true },
     { name: '棱镜核心', type: 'boss', waves: 1, label: 'Boss 房', modifier: '守护者协议', desc: '击败棱镜守卫，终结这场冒险。', floor: '#171526', tile: '#211e35', accent: '#ff7aa8' }
   ];
   const COMBAT_ROOM_TYPES = new Set(['combat', 'elite', 'trap', 'boss']);
@@ -134,6 +135,7 @@
   let hazardTimer = 4;
   let upgradeLevels = {};
   let offeredUpgrades = [];
+  let shopOffers = [];
 
   const keys = new Set();
   const mouse = { x: W / 2, y: H / 2 - 100, down: false };
@@ -281,6 +283,8 @@
     runTime = 0;
     upgradeCount = 0;
     upgradeLevels = {};
+    offeredUpgrades = [];
+    shopOffers = [];
     player = createPlayer();
     enemies = [];
     bullets = [];
@@ -312,7 +316,7 @@
     roomCleared = false;
     exitOpen = false;
     interactionUsed = false;
-    roomEvent = rollRoomEvent();
+    roomEvent = COMBAT_ROOM_TYPES.has(roomType) ? rollRoomEvent() : null;
     eventTimer = random(4, 7);
     if (COMBAT_ROOM_TYPES.has(roomType)) setExitPosition();
     enemies = [];
@@ -333,17 +337,18 @@
     hazardTimer = 3.5;
     player.x = W / 2;
     player.y = H / 2 + 95;
-    player.invuln = roomEvent.id === 'shield' ? 3 : 1.2;
+    player.invuln = roomEvent?.id === 'shield' ? 3 : 1.2;
     player.hp = Math.min(player.maxHp, player.hp + 4);
     generateArena();
     if (COMBAT_ROOM_TYPES.has(roomType)) spawnWave();
     showBanner();
-    if (roomEvent.id !== 'none') setTimeout(() => toast(`随机事件 · ${roomEvent.name}`), 2700);
+    if (roomEvent) setTimeout(() => toast(`随机事件 · ${roomEvent.name}`), 2700);
     addLog(`进入${theme.label}「${theme.name}」`);
     if (roomType === 'boss') sound('boss');
     if (roomType === 'treasure') toast('靠近古老宝箱，获取强化');
     if (roomType === 'rest') toast('靠近篝火，恢复生命并获取强化');
-    $('gameStatus').textContent = COMBAT_ROOM_TYPES.has(roomType) ? '战斗进行中 · 保持移动' : roomType === 'treasure' ? '探索房间 · 靠近古老宝箱' : '安全区域 · 靠近篝火休整';
+    if (roomType === 'shop') toast('靠近旅行商人，使用余烬交易');
+    $('gameStatus').textContent = COMBAT_ROOM_TYPES.has(roomType) ? '战斗进行中 · 保持移动' : roomType === 'treasure' ? '探索房间 · 靠近古老宝箱' : roomType === 'shop' ? '安全区域 · 寻找旅行商人' : '安全区域 · 靠近篝火休整';
     updateUI();
   }
 
@@ -360,7 +365,7 @@
         floorTiles.push({ x, y, value: rng(), crack: rng() > 0.93 });
       }
     }
-    const obstacleCount = roomType === 'boss' ? 3 : roomType === 'treasure' || roomType === 'rest' ? 3 : 4 + Math.floor(rng() * 2) + (roomEvent.id === 'clutter' ? 3 : 0);
+    const obstacleCount = roomType === 'boss' ? 3 : roomType === 'treasure' || roomType === 'rest' || roomType === 'shop' ? 3 : 4 + Math.floor(rng() * 2) + (roomEvent?.id === 'clutter' ? 3 : 0);
     let attempts = 0;
     while (obstacles.length < obstacleCount && attempts < 100) {
       attempts++;
@@ -369,7 +374,7 @@
       const y = random(90, H - 90);
       if (Math.hypot(x - W / 2, y - H / 2) < 155) continue;
       if (COMBAT_ROOM_TYPES.has(roomType) && Math.hypot(x - exitPos.x, y - exitPos.y) < 105) continue;
-      if ((roomType === 'treasure' || roomType === 'rest') && Math.hypot(x - W / 2, y - 185) < 105) continue;
+      if ((roomType === 'treasure' || roomType === 'rest' || roomType === 'shop') && Math.hypot(x - W / 2, y - 185) < 105) continue;
       if (obstacles.some((o) => Math.hypot(o.x - x, o.y - y) < o.r + r + 55)) continue;
       obstacles.push({ x, y, r, variant: Math.floor(rng() * 3) });
     }
@@ -379,7 +384,7 @@
       if (obstacles.some((o) => Math.hypot(o.x - x, o.y - y) < o.r + 18)) continue;
       decor.push({ x, y, type: rng() > 0.45 ? 'grass' : 'rubble', value: rng() });
     }
-    const propCount = roomType === 'boss' ? 2 : roomType === 'rest' ? 1 : 3 + Math.floor(rng() * 3) + (roomEvent.id === 'clutter' ? 3 : 0);
+    const propCount = roomType === 'boss' ? 2 : roomType === 'rest' ? 1 : roomType === 'shop' ? 2 : 3 + Math.floor(rng() * 3) + (roomEvent?.id === 'clutter' ? 3 : 0);
     let propAttempts = 0;
     while (props.length < propCount && propAttempts < 120) {
       propAttempts++;
@@ -390,7 +395,7 @@
       const y = random(85, H - 85);
       if (Math.hypot(x - player.x, y - player.y) < 130) continue;
       if (COMBAT_ROOM_TYPES.has(roomType) && Math.hypot(x - exitPos.x, y - exitPos.y) < 95) continue;
-      if ((roomType === 'treasure' || roomType === 'rest') && Math.hypot(x - W / 2, y - 185) < 100) continue;
+      if ((roomType === 'treasure' || roomType === 'rest' || roomType === 'shop') && Math.hypot(x - W / 2, y - 185) < 100) continue;
       if (obstacles.some((o) => Math.hypot(o.x - x, o.y - y) < o.r + r + 28)) continue;
       if (props.some((p) => Math.hypot(p.x - x, p.y - y) < p.r + r + 30)) continue;
       const hp = type === 'crate' ? 34 : type === 'barrel' ? 20 : 26;
@@ -441,9 +446,9 @@
       const count = 4 + Math.ceil(room * 1.15) + (roomType === 'elite' ? 2 : 0) + Math.floor(Math.random() * 2);
       const pool = room === 1 ? ['slime', 'slime', 'bat']
         : room === 2 ? ['slime', 'bat', 'bat', 'gunner']
-        : room <= 5 ? ['slime', 'gunner', 'charger']
-        : room === 6 ? ['bat', 'gunner', 'charger', 'charger']
-        : ['gunner', 'charger', 'charger', 'bat'];
+        : roomType === 'trap' ? ['bat', 'gunner', 'charger', 'charger']
+        : roomType === 'elite' ? ['gunner', 'charger', 'charger', 'bat']
+        : ['slime', 'gunner', 'charger'];
       for (let i = 0; i < count; i++) queue.push(choice(pool));
       if (wave === totalWaves) queue.push(room >= 6 ? 'charger' : 'gunner');
     }
@@ -692,7 +697,7 @@
         enemy.y += (dy / d * direction + dx / d * strafe) * enemy.speed * dt;
         if (enemy.attackTimer <= 0 && d < 600) {
           fireEnemyBullet(enemy, enemy.angle, 220, enemy.damage);
-          if (room === 5 || room === 8) {
+          if (ROOMS[room - 1].doubleShot) {
             fireEnemyBullet(enemy, enemy.angle + 0.18, 220, enemy.damage * 0.7);
             fireEnemyBullet(enemy, enemy.angle - 0.18, 220, enemy.damage * 0.7);
           }
@@ -1104,8 +1109,9 @@
     score += 450 + wave * 50 + (roomType === 'elite' ? 250 : 0);
     sound('clear');
     toast('传送门已开启 · 前往发光出口');
-    $('gameStatus').textContent = '房间已肃清 · 进入传送门';
-    addLog(`${ROOMS[room - 1].label}已肃清，传送门开启`);
+    $('gameStatus').textContent = COMBAT_ROOM_TYPES.has(roomType) ? '房间已肃清 · 进入传送门' : '房间事件已完成 · 进入传送门';
+    const clearMessage = COMBAT_ROOM_TYPES.has(roomType) ? `${ROOMS[room - 1].label}已肃清` : `${ROOMS[room - 1].label}事件已完成`;
+    addLog(`${clearMessage}，传送门开启`);
     if (room % 2 === 0) dropWeapon(exitPos.x + random(-42, 42), exitPos.y + (exitSide === 'top' ? 80 : exitSide === 'bottom' ? -80 : 0));
     updateUI();
   }
@@ -1118,6 +1124,11 @@
       return;
     }
     if (interactionUsed) return;
+    if (roomType === 'shop' && Math.hypot(player.x - W / 2, player.y - 185) < 78) {
+      interactionUsed = true;
+      openShop();
+      return;
+    }
     if ((roomType === 'treasure' || roomType === 'rest') && Math.hypot(player.x - W / 2, player.y - 185) < 62) {
       interactionUsed = true;
       if (roomType === 'rest') {
@@ -1142,6 +1153,79 @@
     touch.firing = false;
     $('gameStatus').textContent = '房间已完成 · 选择一项强化';
     showUpgrades();
+  }
+
+  function generateShopOffers() {
+    const weaponPool = Object.keys(WEAPONS).filter((id) => !player.weapons.includes(id));
+    const weaponId = choice(weaponPool.length ? weaponPool : Object.keys(WEAPONS));
+    const weapon = WEAPONS[weaponId];
+    const upgradePool = UPGRADES.filter((upgrade) => (upgradeLevels[upgrade.id] || 0) < upgrade.max);
+    const upgrade = choice(upgradePool.length ? upgradePool : UPGRADES);
+    shopOffers = [
+      { type: 'weapon', weaponId, name: weapon.name, icon: weapon.icon, desc: weapon.type === 'melee' ? '近战横扫 · 可清除敌人弹幕' : `${weapon.pellets || 1} 发轮射 · ${weapon.name}`, cost: weaponId === 'rail' ? 36 : weaponId === 'smg' ? 28 : 24, sold: false },
+      { type: 'upgrade', upgrade, name: upgrade.name, icon: upgrade.icon, desc: upgrade.desc, cost: upgrade.rarity === '史诗' ? 34 : upgrade.rarity === '稀有' ? 28 : 22, sold: false },
+      { type: 'heal', name: '浓缩治疗核心', icon: '✚', desc: '立即恢复 35 点生命值。', cost: 14, sold: false }
+    ];
+  }
+
+  function renderShop() {
+    $('shopCoins').textContent = coins;
+    const container = $('shopOffers');
+    container.innerHTML = '';
+    shopOffers.forEach((offer, index) => {
+      const button = document.createElement('button');
+      button.className = 'shop-offer';
+      const affordable = coins >= offer.cost;
+      button.disabled = offer.sold || !affordable;
+      button.innerHTML = `<span class="offer-type">${offer.type === 'weapon' ? 'WEAPON' : offer.type === 'upgrade' ? 'MODULE' : 'SUPPLY'} · 0${index + 1}</span><span class="offer-icon">${offer.icon}</span><h3>${offer.name}</h3><p>${offer.desc}</p><span class="offer-price"><span>◆ ${offer.cost}</span><small>${offer.sold ? '已售出' : affordable ? '购买' : '余烬不足'}</small></span>`;
+      button.addEventListener('click', () => buyShopOffer(index));
+      container.appendChild(button);
+    });
+  }
+
+  function openShop() {
+    state = 'shop';
+    mouse.down = false;
+    touch.firing = false;
+    generateShopOffers();
+    renderShop();
+    $('shopScreen').classList.remove('hidden');
+    $('gameStatus').textContent = '交易中 · 选择商品或离开';
+    sound('pickup');
+  }
+
+  function buyShopOffer(index) {
+    if (state !== 'shop' || !shopOffers[index]) return;
+    const offer = shopOffers[index];
+    if (offer.sold || coins < offer.cost) return;
+    coins -= offer.cost;
+    offer.sold = true;
+    if (offer.type === 'weapon') equipWeapon(offer.weaponId);
+    else if (offer.type === 'upgrade') {
+      offer.upgrade.apply(player);
+      upgradeLevels[offer.upgrade.id] = (upgradeLevels[offer.upgrade.id] || 0) + 1;
+      upgradeCount++;
+      toast(`已购买 · ${offer.name}`);
+      addLog(`商人处购得：${offer.name}`);
+    } else {
+      const healed = Math.min(35, player.maxHp - player.hp);
+      player.hp += healed;
+      addDamageText(player.x, player.y - 28, `+${Math.round(healed)}`, '#8ee6a5');
+      toast(`恢复了 ${Math.round(healed)} 点生命`);
+    }
+    sound('upgrade');
+    renderShop();
+    updateUI();
+  }
+
+  function leaveShop() {
+    if (state !== 'shop') return;
+    state = 'playing';
+    $('shopScreen').classList.add('hidden');
+    interactionUsed = true;
+    setExitPosition();
+    openExit();
+    toast('交易完成 · 传送门开启');
   }
 
   function showUpgrades() {
@@ -1240,7 +1324,7 @@
     } else if (state === 'paused') {
       state = 'playing';
       $('pauseScreen').classList.add('hidden');
-      $('gameStatus').textContent = COMBAT_ROOM_TYPES.has(roomType) ? '战斗进行中 · 保持移动' : roomType === 'treasure' ? '探索房间 · 靠近古老宝箱' : '安全区域 · 靠近篝火休整';
+      $('gameStatus').textContent = COMBAT_ROOM_TYPES.has(roomType) ? '战斗进行中 · 保持移动' : roomType === 'treasure' ? '探索房间 · 靠近古老宝箱' : roomType === 'shop' ? '安全区域 · 寻找旅行商人' : '安全区域 · 靠近篝火休整';
     }
   }
 
@@ -1258,6 +1342,7 @@
     $('endScreen').classList.add('hidden');
     $('pauseScreen').classList.add('hidden');
     $('upgradeScreen').classList.add('hidden');
+    $('shopScreen').classList.add('hidden');
     $('stageFrame').classList.add('playing');
     state = 'playing';
     resetGame();
@@ -1331,6 +1416,7 @@
     $('enemyTotal').textContent = enemyTotal;
     $('objectiveText').textContent = exitOpen ? '前往房间内的发光传送门'
       : roomType === 'treasure' ? '靠近古老宝箱，获取随机强化'
+      : roomType === 'shop' ? '靠近旅行商人，购买武器或强化'
       : roomType === 'rest' ? '靠近篝火，恢复生命并获取强化'
       : roomType === 'boss' ? '击碎棱镜守卫的核心'
       : '消灭当前房间的全部敌人';
@@ -1366,7 +1452,7 @@
     map.innerHTML = '';
     for (let i = 1; i <= ROOMS.length; i++) {
       const node = document.createElement('span');
-      const special = ROOMS[i - 1].type === 'boss' ? ' boss' : ROOMS[i - 1].type === 'treasure' ? ' treasure' : ROOMS[i - 1].type === 'rest' ? ' rest' : '';
+      const special = ROOMS[i - 1].type === 'boss' ? ' boss' : ROOMS[i - 1].type === 'treasure' ? ' treasure' : ROOMS[i - 1].type === 'rest' ? ' rest' : ROOMS[i - 1].type === 'shop' ? ' shop' : '';
       node.className = `map-node${special}${i === 1 ? ' current' : ''}`;
       node.title = `${ROOMS[i - 1].label} · ${ROOMS[i - 1].name}`;
       map.appendChild(node);
@@ -1725,6 +1811,73 @@
       ctx.fillStyle = '#fff0b0';
       ctx.fillRect(x - 2, y + 1, 4, 9);
       if (Math.random() < 0.12) addParticle(x + random(-8, 8), y - 22, '#ffc36b', 0.7, 2, random(-6, 6), -30);
+    } else if (roomType === 'shop') {
+      const x = W / 2;
+      const y = 185;
+      const bob = Math.sin(elapsed * 2.2) * 1.5;
+      ctx.fillStyle = 'rgba(0,0,0,.36)';
+      ctx.beginPath();
+      ctx.ellipse(x, y + 36, 78, 13, 0, 0, TAU);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(255,195,107,.08)';
+      ctx.beginPath();
+      ctx.arc(x, y, 86 + Math.sin(elapsed * 2) * 3, 0, TAU);
+      ctx.fill();
+      ctx.fillStyle = '#33271f';
+      ctx.fillRect(x - 78, y - 58, 12, 94);
+      ctx.fillRect(x + 66, y - 58, 12, 94);
+      ctx.fillStyle = '#6f4932';
+      ctx.fillRect(x - 82, y - 62, 164, 13);
+      ctx.fillStyle = '#b8844e';
+      ctx.fillRect(x - 76, y - 60, 152, 5);
+      ctx.fillStyle = '#ffc36b';
+      ctx.fillRect(x - 70, y - 48, 14, 18);
+      ctx.fillRect(x + 56, y - 48, 14, 18);
+      ctx.save();
+      ctx.translate(x, y + bob);
+      ctx.fillStyle = '#171b22';
+      ctx.fillRect(-22, -32, 44, 48);
+      ctx.fillStyle = '#5c4335';
+      ctx.fillRect(-18, -28, 36, 39);
+      ctx.fillStyle = '#9a6843';
+      ctx.fillRect(-18, -28, 10, 36);
+      ctx.fillStyle = '#d6b58f';
+      ctx.fillRect(-13, -48, 26, 21);
+      ctx.fillStyle = '#1b2028';
+      ctx.fillRect(-17, -57, 34, 12);
+      ctx.fillRect(-10, -65, 20, 10);
+      ctx.fillStyle = '#ffc36b';
+      ctx.fillRect(-14, -54, 28, 4);
+      ctx.fillStyle = '#2a201d';
+      ctx.fillRect(-7, -40, 4, 4);
+      ctx.fillRect(5, -40, 4, 4);
+      ctx.fillStyle = '#e7d3b5';
+      ctx.fillRect(-4, -31, 9, 3);
+      const wave = Math.sin(elapsed * 4) * 4;
+      ctx.fillStyle = '#5c4335';
+      ctx.fillRect(17, -20, 10, 24);
+      ctx.fillRect(20, -26 - wave, 8, 12);
+      ctx.fillStyle = '#d6b58f';
+      ctx.fillRect(21, -31 - wave, 7, 8);
+      ctx.fillStyle = '#ffc36b';
+      ctx.fillRect(-30, -3, 8, 8);
+      ctx.restore();
+      ctx.fillStyle = '#201b18';
+      ctx.fillRect(x - 70, y + 13, 140, 26);
+      ctx.fillStyle = '#805737';
+      ctx.fillRect(x - 65, y + 13, 130, 9);
+      ctx.fillStyle = '#b8844e';
+      ctx.fillRect(x - 65, y + 13, 130, 4);
+      ctx.fillStyle = '#58e1d2';
+      ctx.fillRect(x - 48, y - 2, 10, 15);
+      ctx.fillStyle = '#a99aff';
+      ctx.fillRect(x - 25, y - 5, 10, 18);
+      ctx.fillStyle = '#ff9466';
+      ctx.fillRect(x - 2, y, 10, 13);
+      ctx.fillStyle = '#ffc36b';
+      ctx.fillRect(x + 27, y - 7, 13, 20);
+      ctx.fillStyle = '#fff0b0';
+      ctx.fillRect(x + 31, y - 3, 5, 9);
     }
   }
 
@@ -2479,6 +2632,10 @@
       closeGuide();
       return;
     }
+    if (key === 'escape' && !event.repeat && state === 'shop') {
+      leaveShop();
+      return;
+    }
     if (key === 'escape' && !event.repeat && layoutMode) {
       closeLayoutEditor();
       return;
@@ -2566,6 +2723,7 @@
   $('pauseLayoutBtn').addEventListener('click', openLayoutEditor);
   $('doneLayoutBtn').addEventListener('click', closeLayoutEditor);
   $('resetLayoutBtn').addEventListener('click', resetButtonLayout);
+  $('leaveShopBtn').addEventListener('click', leaveShop);
   $('guideBtn').addEventListener('click', () => $('guideModal').classList.remove('hidden'));
   $('closeGuide').addEventListener('click', closeGuide);
   $('gotItBtn').addEventListener('click', () => {
