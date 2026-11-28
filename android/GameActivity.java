@@ -15,6 +15,7 @@ import android.text.InputType;
 import android.view.View;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebResourceRequest;
+import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.EditText;
@@ -31,7 +32,7 @@ import javax.net.ssl.HttpsURLConnection;
 import org.json.JSONObject;
 
 public class GameActivity extends Activity {
-    private static final String GAME_URL = "file:///android_asset/index.html";
+    private static final String GAME_URL = "file:///android_asset/index.html?v=1.1.3";
     private static final String DEFAULT_FEED = "https://github.com/Xbro7788/neon-ember/releases/latest/download/update.json";
     private static final String UPDATE_FILE = "game-update.apk";
     private WebView game;
@@ -44,6 +45,8 @@ public class GameActivity extends Activity {
         game = new WebView(this);
         game.getSettings().setJavaScriptEnabled(true);
         game.getSettings().setDomStorageEnabled(true);
+        game.getSettings().setCacheMode(WebSettings.LOAD_NO_CACHE);
+        game.clearCache(true);
         game.getSettings().setAllowFileAccess(false);
         game.getSettings().setAllowContentAccess(false);
         game.getSettings().setBlockNetworkLoads(true);
@@ -100,7 +103,7 @@ public class GameActivity extends Activity {
         input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
         input.setHint("https://…/update.json");
         input.setText(preferences.getString("feed", DEFAULT_FEED));
-        new AlertDialog.Builder(this).setTitle("检查游戏更新")
+        new AlertDialog.Builder(this).setTitle("检查游戏更新 · 当前 " + installedVersionName())
             .setMessage("默认从 Neon Ember 的 GitHub Release 检查更新。")
             .setView(input).setNegativeButton("取消", null)
             .setPositiveButton("检查", (dialog, which) -> {
@@ -228,6 +231,11 @@ public class GameActivity extends Activity {
             } catch (Exception error) { failed("更新包下载或校验失败。"); }
             finally { temp.delete(); }
         }, "update-download").start();
+    }
+
+    private String installedVersionName() {
+        try { return getPackageManager().getPackageInfo(getPackageName(), 0).versionName; }
+        catch (PackageManager.NameNotFoundException error) { return "未知"; }
     }
 
     private PackageInfo installed() throws PackageManager.NameNotFoundException {
