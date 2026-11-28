@@ -58,7 +58,7 @@
     { id: 'rapid', name: '裂隙加速', desc: '敌人更快涌入战场。', color: '#a99aff', weight: 9 },
     { id: 'veteran', name: '精英巡逻', desc: '部分敌人获得额外生命与伤害。', color: '#ff9466', weight: 8 },
     { id: 'generous', name: '慷慨遗迹', desc: '击败敌人掉落更多余烬。', color: '#ffc36b', weight: 11 },
-    { id: 'volatile', name: '不稳定核心', desc: '敌人死亡时引发小范围爆炸。', color: '#ff756c', weight: 6 },
+    { id: 'volatile', name: '不稳定核心', desc: '敌人死亡时引发只伤敌人的小范围爆炸。', color: '#ff756c', weight: 6 },
     { id: 'healing', name: '治愈孢子', desc: '房间内定期掉落治疗核心。', color: '#65e3b1', weight: 8 },
     { id: 'augmented', name: '武器过载', desc: '本房间子弹伤害提升 15%。', color: '#58e1d2', weight: 9 },
     { id: 'shield', name: '相位庇护', desc: '进入房间后获得 3 秒无敌。', color: '#58e1d2', weight: 7 },
@@ -1120,7 +1120,7 @@
     const bounty = roomEvent?.id === 'bounty' ? 2 : 1;
     score += (enemy.type === 'boss' ? 2500 : Math.round(enemy.maxHp * 1.5)) * bounty;
     burst(enemy.x, enemy.y, enemy.color, enemy.type === 'boss' ? 55 : 14, enemy.type === 'boss' ? 250 : 115);
-    screenShake = Math.max(screenShake, enemy.type === 'boss' ? 15 : 3);
+    screenShake = Math.max(screenShake, enemy.type === 'boss' ? 12 : roomEvent?.id === 'volatile' ? 2 : 0);
     sound('kill');
     const coinCount = (enemy.type === 'boss' ? 15 : Math.floor(random(1, 4)) + (roomEvent?.id === 'generous' ? 2 : 0));
     for (let i = 0; i < coinCount; i++) {
@@ -1149,15 +1149,18 @@
     explosionDepth++;
     burst(x, y, '#ffb36b', 28, 220);
     addParticle(x, y, '#fff0b0', 0.22, radius * 0.5, 0, 0);
-    screenShake = Math.max(screenShake, 9);
+    if (source === 'barrel') screenShake = Math.max(screenShake, 9);
+    else if (source === 'volatile') screenShake = Math.max(screenShake, 2);
     sound('boss');
     for (const enemy of enemies) {
       if (!enemy.dead && distance({ x, y }, enemy) < radius + enemy.r) damageEnemy(enemy, damage, false);
     }
-    for (const prop of props) {
-      if (!prop.dead && distance({ x, y }, prop) < radius + prop.r) damageProp(prop, damage * 1.4);
+    if (source === 'barrel') {
+      for (const prop of props) {
+        if (!prop.dead && distance({ x, y }, prop) < radius + prop.r) damageProp(prop, damage * 1.4);
+      }
     }
-    if (source === 'barrel' || source === 'volatile') hurtPlayer(damage * 0.7);
+    if (source === 'barrel') hurtPlayer(damage * 0.7);
     explosionDepth--;
   }
 
