@@ -97,6 +97,10 @@ kbd { font-family: monospace; font-size: 9px; border: 1px solid rgba(255,255,255
 .weapon-row { display: flex; gap: 10px; align-items: center; }
 .weapon-icon { width: 42px; height: 42px; background: rgba(88,225,210,.06); border: 1px solid rgba(88,225,210,.14); border-radius: 8px; display: grid; place-items: center; flex: 0 0 auto; }
 .weapon-icon svg { width: 32px; fill: var(--cyan); opacity: .9; filter: drop-shadow(0 0 5px rgba(88,225,210,.3)); }
+.weapon-icon canvas { width: 38px; height: 24px; image-rendering: pixelated; display: block; }
+.interact-prompt { position: absolute; left: 50%; bottom: 18%; transform: translateX(-50%); z-index: 3; display: inline-flex; align-items: center; gap: 8px; padding: 8px 12px; border: 1px solid rgba(255,195,107,.3); border-radius: 7px; background: rgba(8,16,24,.88); color: #dce8e6; font-size: 10px; pointer-events: none; box-shadow: 0 8px 22px rgba(0,0,0,.25); }
+.interact-prompt kbd { color: #ffc36b; border-color: rgba(255,195,107,.35); }
+.interact-prompt b { color: #ffc36b; font-weight: 500; }
 .weapon-row h3 { margin: 0 0 5px; font-size: 11px; }
 .weapon-row p { margin: 0; font-size: 8px; color: #687c88; }
 .mod-slots { display: flex; gap: 6px; margin-top: 13px; }
@@ -175,12 +179,12 @@ kbd { font-family: monospace; font-size: 9px; border: 1px solid rgba(255,255,255
 
 .overlay { position: absolute; inset: 0; z-index: 5; display: flex; align-items: center; justify-content: center; overflow-y: auto; overscroll-behavior: contain; background: rgba(5,10,16,.83); backdrop-filter: blur(5px); padding: clamp(12px, 3vh, 24px); padding-bottom: max(clamp(12px, 3vh, 24px), env(safe-area-inset-bottom)); }
 .overlay > * { margin: auto; flex: 0 0 auto; }
-.upgrade-content { width: min(780px, 96%); max-width: 100%; text-align: center; animation: riseIn .35s ease both; }
+.upgrade-content { width: min(600px, 96%); max-width: 100%; text-align: center; animation: riseIn .35s ease both; }
 .upgrade-content h2, .pause-card h2, .end-card h2, .guide-card h2 { font-size: 27px; margin: 12px 0 8px; letter-spacing: 2px; }
 .upgrade-content > p, .pause-card > p, .end-card > p { color: #80949f; font-size: 10px; margin: 0 0 22px; }
-.upgrade-cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-bottom: 22px; perspective: 1000px; }
+.upgrade-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin-bottom: 22px; perspective: 1000px; }
 .upgrade-card { min-height: clamp(190px, 27vh, 238px); border: 1px solid rgba(143,171,188,.24); border-radius: 14px; padding: 22px 18px 17px; background: linear-gradient(155deg, rgba(31,47,63,.98), rgba(12,21,32,.98)); color: var(--text); text-align: left; position: relative; overflow: hidden; transform-style: preserve-3d; box-shadow: 0 16px 30px rgba(0,0,0,.2), inset 0 1px 0 rgba(255,255,255,.04); transition: transform .22s ease, border-color .22s, box-shadow .22s; animation: cardIn .42s ease both; }
-.upgrade-card { height: clamp(210px, 29vh, 264px); min-height: 0; display: flex; flex-direction: column; }
+.upgrade-card { height: clamp(300px, 40vh, 370px); min-height: 0; display: flex; flex-direction: column; }
 .upgrade-card .card-icon, .upgrade-card .card-rarity, .upgrade-card h3, .upgrade-card p { flex: 0 0 auto; }
 .upgrade-card .card-level { margin-top: auto; }
 .upgrade-card::before { content: ""; position: absolute; height: 130px; width: 130px; border-radius: 50%; background: var(--card-color, var(--mint)); filter: blur(52px); opacity: .14; top: -38px; right: -38px; }
@@ -188,10 +192,10 @@ kbd { font-family: monospace; font-size: 9px; border: 1px solid rgba(255,255,255
 .upgrade-card:hover { transform: translateY(-9px) rotateX(3deg) rotateY(-2deg); border-color: var(--card-color, var(--mint)); box-shadow: 0 24px 46px rgba(0,0,0,.32), 0 0 26px color-mix(in srgb, var(--card-color, var(--mint)) 14%, transparent); }
 .upgrade-card:hover::after { left: 130%; }
 .upgrade-card .card-key { position: absolute; right: 13px; top: 13px; color: #607984; font: 10px monospace; }
-.upgrade-card .card-icon { width: 54px; height: 54px; border: 1px solid color-mix(in srgb, var(--card-color, var(--mint)) 42%, transparent); background: linear-gradient(145deg, color-mix(in srgb, var(--card-color, var(--mint)) 15%, transparent), rgba(255,255,255,.02)); color: var(--card-color, var(--mint)); display: grid; place-items: center; border-radius: 12px; font-size: 27px; margin-bottom: 19px; box-shadow: 0 8px 22px rgba(0,0,0,.2), inset 0 1px 0 rgba(255,255,255,.08); animation: iconFloat 3s ease-in-out infinite; }
+.upgrade-card .card-icon { width: 62px; height: 62px; border: 1px solid color-mix(in srgb, var(--card-color, var(--mint)) 42%, transparent); background: linear-gradient(145deg, color-mix(in srgb, var(--card-color, var(--mint)) 15%, transparent), rgba(255,255,255,.02)); color: var(--card-color, var(--mint)); display: grid; place-items: center; border-radius: 14px; font-size: 31px; margin-bottom: 24px; box-shadow: 0 8px 22px rgba(0,0,0,.2), inset 0 1px 0 rgba(255,255,255,.08); animation: iconFloat 3s ease-in-out infinite; }
 .upgrade-card .card-rarity { font: 8px monospace; letter-spacing: 1.6px; color: var(--card-color, var(--mint)); }
-.upgrade-card h3 { font-size: 17px; margin: 9px 0 10px; letter-spacing: .7px; }
-.upgrade-card p { font-size: 10px; line-height: 1.8; color: #91a5af; margin: 0; min-height: 54px; }
+.upgrade-card h3 { font-size: 18px; margin: 11px 0 12px; letter-spacing: .7px; }
+.upgrade-card p { font-size: 11px; line-height: 1.9; color: #91a5af; margin: 0; min-height: 76px; }
 .upgrade-card .card-level { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line); font-size: 9px; color: #607984; display: flex; justify-content: space-between; }
 .keyboard-hint { color: #5c7480; font-size: 8px; }
 .keyboard-hint kbd { font-size: 8px; }
@@ -452,6 +456,10 @@ kbd { font-family: monospace; font-size: 9px; border: 1px solid rgba(255,255,255
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
 
+html, body, canvas, button, [data-layout-key] { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+button { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+#gameCanvas { -webkit-user-drag: none; }
+
 html, body { height: 100%; overflow: hidden; }
 .app { width: 100%; height: 100dvh; padding: 0; display: flex; flex-direction: column; }
 .topbar { height: calc(52px + env(safe-area-inset-top)); flex: 0 0 auto; padding: env(safe-area-inset-top) 18px 0; }
@@ -488,6 +496,7 @@ html, body { height: 100%; overflow: hidden; }
   .hud-vitals { width: 145px; }
   .hud-weapon { top: 8px; height: 26px; font-size: 8px; padding: 0 8px; }
   .touch-switch { width: 40px; height: 40px; font-size: 11px; }
+  .touch-interact { width: 42px; height: 42px; font-size: 11px; }
   .upgrade-content { transform: none; }
   .upgrade-card { min-height: 0; }
 }
@@ -505,10 +514,10 @@ html, body { height: 100%; overflow: hidden; }
   .upgrade-content h2 { font-size: 22px; margin: 8px 0 6px; }
   .upgrade-content > p { margin-bottom: 13px; }
   .upgrade-cards { gap: 12px; margin-bottom: 13px; }
-  .upgrade-card { height: 198px; min-height: 0; padding: 16px 14px 13px; }
-  .upgrade-card .card-icon { width: 44px; height: 44px; font-size: 22px; margin-bottom: 12px; }
-  .upgrade-card h3 { font-size: 15px; margin: 7px 0 8px; }
-  .upgrade-card p { font-size: 9px; line-height: 1.65; min-height: 42px; }
+  .upgrade-card { height: clamp(230px, calc(100dvh - 190px), 300px); min-height: 0; padding: 18px 15px 14px; }
+  .upgrade-card .card-icon { width: 48px; height: 48px; font-size: 24px; margin-bottom: 15px; }
+  .upgrade-card h3 { font-size: 16px; margin: 8px 0 9px; }
+  .upgrade-card p { font-size: 10px; line-height: 1.7; min-height: 58px; }
   .upgrade-card .card-level { margin-top: 10px; padding-top: 8px; font-size: 8px; }
 }
 
@@ -518,13 +527,22 @@ html, body { height: 100%; overflow: hidden; }
   .upgrade-content h2 { font-size: 18px; margin: 5px 0 4px; }
   .upgrade-content > p { font-size: 9px; margin-bottom: 8px; }
   .upgrade-cards { gap: 9px; margin-bottom: 8px; }
-  .upgrade-card { height: 150px; min-height: 0; padding: 11px 10px 9px; border-radius: 10px; }
+  .upgrade-card { height: clamp(160px, calc(100dvh - 140px), 210px); min-height: 0; padding: 11px 10px 9px; border-radius: 10px; }
   .upgrade-card .card-icon { width: 34px; height: 34px; font-size: 18px; margin-bottom: 8px; border-radius: 8px; }
   .upgrade-card .card-rarity { font-size: 6px; }
   .upgrade-card h3 { font-size: 12px; margin: 5px 0; }
   .upgrade-card p { font-size: 8px; line-height: 1.45; min-height: 34px; }
   .upgrade-card .card-level { margin-top: 7px; padding-top: 6px; font-size: 7px; }
   .keyboard-hint { display: none; }
+}
+
+@media (max-width: 600px) and (orientation: portrait) {
+  .upgrade-content { width: 100%; }
+  .upgrade-cards { display: flex; justify-content: flex-start; gap: 12px; overflow-x: auto; scroll-snap-type: x mandatory; padding: 8px 4px 18px; }
+  .upgrade-card { flex: 0 0 154px; height: 330px; scroll-snap-align: center; }
+  .upgrade-card .card-icon { width: 54px; height: 54px; font-size: 27px; }
+  .upgrade-card h3 { font-size: 16px; }
+  .upgrade-card p { font-size: 10px; min-height: 72px; }
 }
 
 .app:not(.menu-mode) .topbar { display: none; }
@@ -549,6 +567,9 @@ html, body { height: 100%; overflow: hidden; }
 .weapon-slots span { padding: 7px 6px; border: 1px solid var(--line); border-radius: 5px; color: #728994; font-size: 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .weapon-slots span.active { color: var(--cyan); border-color: rgba(88,225,210,.32); background: rgba(88,225,210,.07); }
 .touch-switch { position: absolute; width: 44px; height: 44px; border-radius: 50%; pointer-events: auto; touch-action: none; color: #d9e7e6; background: rgba(9,17,25,.5); border: 1px solid rgba(255,195,107,.3); font: 12px monospace; }
+.touch-interact { display: none; position: absolute; width: 46px; height: 46px; border-radius: 50%; pointer-events: auto; touch-action: none; color: #ffc36b; background: rgba(29,24,17,.72); border: 1px solid rgba(255,195,107,.42); font: 12px monospace; box-shadow: 0 0 18px rgba(255,195,107,.12); }
+.touch-interact.show { display: grid; place-items: center; }
+.layout-editing .touch-interact { display: grid !important; place-items: center; opacity: .55; }
 .layout-screen { position: absolute; inset: 0; z-index: 8; pointer-events: none; background: rgba(4,9,15,.42); backdrop-filter: blur(1px); }
 .layout-card { position: absolute; left: 50%; bottom: max(14px, env(safe-area-inset-bottom)); transform: translateX(-50%); width: min(560px, calc(100% - 24px)); padding: 14px 16px; border: 1px solid rgba(184,243,107,.22); border-radius: 12px; background: rgba(11,21,31,.94); box-shadow: 0 18px 50px rgba(0,0,0,.35); display: flex; align-items: center; justify-content: space-between; gap: 16px; pointer-events: auto; }
 .layout-card h2 { margin: 0 0 5px; font-size: 16px; letter-spacing: 1px; }
