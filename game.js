@@ -173,7 +173,7 @@
   let shopOffers = [];
 
   const keys = new Set();
-  const mouse = { x: W / 2, y: H / 2 - 100, down: false };
+  const mouse = { x: W / 2, y: H / 2 - 100, screenX: 0, screenY: 0, down: false };
   const touch = { x: 0, y: 0, firing: false, active: false };
   document.querySelector('.drawer-content').append(document.querySelector('.left-panel'), document.querySelector('.right-panel'));
   const portrait = $('portrait');
@@ -319,6 +319,10 @@
     const ratio = Math.min(window.devicePixelRatio || 1, 1.5);
     canvas.width = Math.max(1, Math.round(rect.width * ratio));
     canvas.height = Math.max(1, Math.round(rect.height * ratio));
+    if (!mouse.screenX && !mouse.screenY) {
+      mouse.screenX = canvas.width / 2;
+      mouse.screenY = canvas.height / 2;
+    }
     ctx.imageSmoothingEnabled = false;
     applyButtonLayout();
   }
@@ -2221,8 +2225,8 @@
     drawParticles();
     drawDamageTexts();
     drawVignette();
-    if (state === 'playing' && matchMedia('(pointer:fine)').matches) drawCrosshair();
     ctx.restore();
+    if (state === 'playing' && matchMedia('(pointer:fine)').matches) drawCrosshair();
     if (damageFlash > 0) {
       ctx.fillStyle = `rgba(255,60,90,${damageFlash * 0.16})`;
       ctx.fillRect(0, 0, canvas.width, canvas.height);
@@ -3934,21 +3938,22 @@
   }
 
   function drawCrosshair() {
-    const x = mouse.x;
-    const y = mouse.y;
+    const rect = canvas.getBoundingClientRect();
+    const ratio = canvas.width / Math.max(1, rect.width);
+    const size = 10 * ratio;
     ctx.save();
-    ctx.translate(Math.round(x), Math.round(y));
+    ctx.translate(Math.round(mouse.screenX), Math.round(mouse.screenY));
     ctx.strokeStyle = '#d9ffad';
-    ctx.lineWidth = 2;
-    ctx.globalAlpha = 0.9;
+    ctx.lineWidth = Math.max(1.5, 2 * ratio);
+    ctx.globalAlpha = 0.95;
     ctx.beginPath();
-    ctx.moveTo(-11, 0); ctx.lineTo(-5, 0);
-    ctx.moveTo(5, 0); ctx.lineTo(11, 0);
-    ctx.moveTo(0, -11); ctx.lineTo(0, -5);
-    ctx.moveTo(0, 5); ctx.lineTo(0, 11);
+    ctx.moveTo(-size, 0); ctx.lineTo(-size * 0.45, 0);
+    ctx.moveTo(size * 0.45, 0); ctx.lineTo(size, 0);
+    ctx.moveTo(0, -size); ctx.lineTo(0, -size * 0.45);
+    ctx.moveTo(0, size * 0.45); ctx.lineTo(0, size);
     ctx.stroke();
     ctx.fillStyle = '#b8f36b';
-    ctx.fillRect(-1, -1, 2, 2);
+    ctx.fillRect(-ratio, -ratio, ratio * 2, ratio * 2);
     ctx.restore();
   }
 
@@ -4024,8 +4029,10 @@
     const rect = canvas.getBoundingClientRect();
     const screenX = (event.clientX - rect.left) / rect.width * canvas.width;
     const screenY = (event.clientY - rect.top) / rect.height * canvas.height;
-    mouse.x = clamp((screenX - view.ox) / view.scale, 0, W);
-    mouse.y = clamp((screenY - view.oy) / view.scale, 0, H);
+    mouse.screenX = screenX;
+    mouse.screenY = screenY;
+    mouse.x = (screenX - view.ox) / view.scale;
+    mouse.y = (screenY - view.oy) / view.scale;
   }
 
   canvas.addEventListener('pointermove', updatePointer);
