@@ -110,6 +110,7 @@
               <div class="hud-weapon-dock" aria-label="双武器槽位">
                 <button class="hud-weapon active" id="hudWeapon0" aria-label="切换到武器一"><small>I</small><span id="hudWeaponIcon0">✦</span><b id="hudWeaponName0">脉冲</b></button>
                 <button class="hud-weapon" id="hudWeapon1" aria-label="切换到武器二"><small>II</small><span id="hudWeaponIcon1">†</span><b id="hudWeaponName1">相位刃</b></button>
+                <button class="hud-auto-fire" id="hudAutoFireBtn" aria-label="开启自动射击" aria-pressed="false" title="自动射击 · F"><span>⌖</span><b>自动</b></button>
               </div>
             </div>
             <div class="interact-prompt hidden" id="interactPrompt"><kbd>E</kbd><span><b id="interactWeaponName">拾取武器</b></span></div>
@@ -181,6 +182,7 @@
                 <h2>冒险暂停</h2>
                 <p>休息一下，余烬会等你回来。</p>
                 <button class="primary-button" id="resumeBtn">继续冒险</button>
+                <button class="text-button" id="pauseAutoFireBtn">自动射击：关闭</button>
                 <button class="text-button" id="pauseLayoutBtn">自定义按钮布局</button>
                 <button class="text-button" id="saveExitBtn">保存并退出</button>
                 <button class="text-button" id="restartBtn">重新开始本局</button>
@@ -217,6 +219,9 @@
               <div class="float-action-group" id="floatActionGroup" inert aria-hidden="true">
                 <button class="float-action hidden" id="floatUpdateBtn" aria-label="检查游戏更新">
                   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M6.1 8a7 7 0 0 1 11.6-2L20 8M4 16l2.3 2A7 7 0 0 0 18 16"/></svg>
+                </button>
+                <button class="float-action" id="floatAutoFireBtn" aria-label="开启自动射击" aria-pressed="false" title="自动射击 · F">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7"></circle><circle cx="12" cy="12" r="2"></circle><path d="M12 2v3M12 19v3M2 12h3M19 12h3"></path></svg>
                 </button>
                 <button class="float-action" id="floatDashboardBtn" aria-label="打开冒险详情">
                   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/></svg>
@@ -320,7 +325,7 @@
       <h2 id="guideTitle">冒险者手册</h2>
       <div class="guide-grid">
         <div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd><h3>移动与探索</h3><p>方向键同样可用。武器、宝箱、商人和传送门都需按 E 或点触控按钮确认。</p></div>
-        <div><kbd>鼠标左键</kbd><h3>瞄准与射击</h3><p>按住鼠标持续开火，也可按 J 射击。手机端自动瞄准最近敌人。</p></div>
+        <div><kbd>鼠标左键</kbd><h3>瞄准与射击</h3><p>按住鼠标持续开火，也可按 J 射击。按 F 开启自动瞄准射击，手机端也可点击武器栏旁的「自动」。</p></div>
         <div><kbd>SPACE</kbd><h3>相位闪避</h3><p>冲刺期间无敌，可穿过子弹。冷却 2.4 秒。</p></div>
         <div><kbd>ESC</kbd><h3>暂停与布局</h3><p>暂停后可自定义按钮位置；手机端拖动摇杆、射击和闪避按钮即可保存。</p></div>
       </div>
@@ -329,6 +334,6 @@
     </div>
   </div>
 
-  <script src="game.js?v=1.7.0"></script>
+  <script src="game.js?v=1.8.0"></script>
 </body>
 </html>
