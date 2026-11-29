@@ -4,12 +4,15 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.ClipData;
 import android.content.Intent;
+import android.content.ContentValues;
 import android.content.SharedPreferences;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Environment;
+import android.provider.MediaStore;
 import android.provider.Settings;
 import android.text.InputType;
 import android.view.View;
@@ -23,6 +26,7 @@ import android.widget.Toast;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.io.ByteArrayOutputStream;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
@@ -32,7 +36,7 @@ import javax.net.ssl.HttpsURLConnection;
 import org.json.JSONObject;
 
 public class GameActivity extends Activity {
-    private static final String GAME_URL = "file:///android_asset/index.html?v=1.5.0";
+    private static final String GAME_URL = "file:///android_asset/index.html?v=1.6.0";
     private static final String DEFAULT_FEED = "https://github.com/Xbro7788/neon-ember/releases/latest/download/update.json";
     private static final String UPDATE_FILE = "game-update.apk";
     private WebView game;
@@ -92,6 +96,37 @@ public class GameActivity extends Activity {
     private final class UpdateBridge {
         @JavascriptInterface public void checkForUpdate() {
             runOnUiThread(() -> showUpdateSettings());
+        }
+
+        @JavascriptInterface public void exportRunRecords(String content, String extension) {
+            if (content == null || content.length() > 8 * 1024 * 1024) return;
+            String type = "csv".equals(extension) ? "csv" : "json";
+            String name = "neon-ember-runs-" + System.currentTimeMillis() + "." + type;
+            new Thread(() -> {
+                try {
+                    if (Build.VERSION.SDK_INT >= 29) {
+                        ContentValues values = new ContentValues();
+                        values.put(MediaStore.Downloads.DISPLAY_NAME, name);
+                        values.put(MediaStore.Downloads.MIME_TYPE, "csv".equals(type) ? "text/csv" : "application/json");
+                        values.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/NeonEmber");
+                        Uri uri = getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
+                        if (uri == null) throw new IllegalStateException("无法创建导出文件");
+                        try (OutputStream out = getContentResolver().openOutputStream(uri)) {
+                            if (out == null) throw new IllegalStateException("无法写入导出文件");
+                            out.write(content.getBytes(StandardCharsets.UTF_8));
+                        }
+                    } else {
+                        File directory = getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
+                        if (directory == null) throw new IllegalStateException("无法访问导出目录");
+                        try (OutputStream out = new FileOutputStream(new File(directory, name))) {
+                            out.write(content.getBytes(StandardCharsets.UTF_8));
+                        }
+                    }
+                    runOnUiThread(() -> notice("对局记录已导出 · " + name));
+                } catch (Exception error) {
+                    runOnUiThread(() -> notice("对局记录导出失败"));
+                }
+            }, "run-record-export").start();
         }
     }
 
