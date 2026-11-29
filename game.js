@@ -201,9 +201,9 @@
   const LAYOUT_STORAGE_KEY = IS_TOUCH_DEVICE ? 'neonEmberButtonLayoutV4' : 'neonEmberButtonLayoutV3';
   const DEFAULT_BUTTON_LAYOUT = IS_TOUCH_DEVICE
     ? (innerWidth < innerHeight
-      ? { joystick: { x: 0.17, y: 0.78 }, fire: { x: 0.84, y: 0.74 }, dash: { x: 0.67, y: 0.86 }, switch: { x: 0.84, y: 0.56 }, interact: { x: 0.63, y: 0.69 }, menu: { x: 0.93, y: 0.1, custom: false } }
-      : { joystick: { x: 0.13, y: 0.7 }, fire: { x: 0.86, y: 0.68 }, dash: { x: 0.72, y: 0.82 }, switch: { x: 0.65, y: 0.82 }, interact: { x: 0.86, y: 0.43 }, menu: { x: 0.94, y: 0.1, custom: false } })
-    : { joystick: { x: 0.12, y: 0.8 }, fire: { x: 0.88, y: 0.8 }, dash: { x: 0.74, y: 0.87 }, switch: { x: 0.62, y: 0.88 }, interact: { x: 0.88, y: 0.64 }, menu: { x: 0.94, y: 0.1, custom: false } };
+      ? { joystick: { x: 0.17, y: 0.78 }, fire: { x: 0.84, y: 0.74 }, dash: { x: 0.67, y: 0.86 }, switch: { x: 0.84, y: 0.56 }, interact: { x: 0.63, y: 0.69 }, weapon0: { x: 0.39, y: 0.975, edge: true }, weapon1: { x: 0.46, y: 0.975, edge: true }, autofire: { x: 0.53, y: 0.975, edge: true }, menu: { x: 0.93, y: 0.1, custom: false } }
+      : { joystick: { x: 0.13, y: 0.7 }, fire: { x: 0.86, y: 0.68 }, dash: { x: 0.72, y: 0.82 }, switch: { x: 0.65, y: 0.82 }, interact: { x: 0.86, y: 0.43 }, weapon0: { x: 0.4, y: 0.975, edge: true }, weapon1: { x: 0.47, y: 0.975, edge: true }, autofire: { x: 0.54, y: 0.975, edge: true }, menu: { x: 0.94, y: 0.1, custom: false } })
+    : { joystick: { x: 0.12, y: 0.8 }, fire: { x: 0.88, y: 0.8 }, dash: { x: 0.74, y: 0.87 }, switch: { x: 0.62, y: 0.88 }, interact: { x: 0.88, y: 0.64 }, weapon0: { x: 0.43, y: 0.975, edge: true }, weapon1: { x: 0.5, y: 0.975, edge: true }, autofire: { x: 0.57, y: 0.975, edge: true }, menu: { x: 0.94, y: 0.1, custom: false } };
   let buttonLayout = loadButtonLayout();
 
   let player = createPlayer();
@@ -812,6 +812,12 @@
       assassin: { r: 16, hp: 46, speed: 88, damage: 11, color: '#ff7aa8' },
       turret: { r: 20, hp: 72, speed: 0, damage: 10, color: '#ffc36b' },
       orbiter: { r: 18, hp: 64, speed: 92, damage: 9, color: '#58e1d2' },
+      laserDrone: { r: 17, hp: 58, speed: 74, damage: 9, color: '#58e1d2' },
+      sparkCrawler: { r: 15, hp: 36, speed: 122, damage: 11, color: '#ffc36b' },
+      phaseWraith: { r: 18, hp: 72, speed: 78, damage: 12, color: '#c69aff' },
+      hexMage: { r: 19, hp: 86, speed: 58, damage: 13, color: '#8fb7ff' },
+      sunFin: { r: 22, hp: 108, speed: 86, damage: 16, color: '#ff9466' },
+      cometImp: { r: 17, hp: 76, speed: 108, damage: 15, color: '#ff7aa8' },
       boss: { r: 50, hp: 1680, speed: 58, damage: 28, color: '#ff6e9d' },
       boss2: { r: 52, hp: 2450, speed: 62, damage: 32, color: '#c69aff' },
       boss3: { r: 58, hp: 3400, speed: 66, damage: 36, color: '#ffc36b' }
@@ -830,7 +836,7 @@
       phase: 0, summonTimer: 6, dead: false,
       specialTimer: random(1.2, 3.2), state: 'idle', stateTimer: 0,
       targetX: x, targetY: y, orbitDirection: Math.random() < 0.5 ? 1 : -1,
-      attackIndex: 0
+      trailTimer: 0, attackIndex: 0
     };
   }
 
@@ -854,11 +860,12 @@
       queue.push(chapter === 1 ? 'boss' : chapter === 2 ? 'boss2' : 'boss3');
     } else {
       const count = 4 + Math.ceil(room * 1.15) + (roomType === 'elite' ? 2 : 0) + Math.floor(Math.random() * 2) + (endless ? Math.min(10, endlessCycle * 2) : 0);
-      const pool = room === 1 ? ['slime', 'slime', 'bat']
-        : room === 2 ? ['slime', 'bat', 'bat', 'gunner', 'spitter']
-        : roomType === 'trap' ? ['spitter', 'turret', 'gunner', 'charger', 'assassin']
-        : roomType === 'elite' ? ['gunner', 'charger', 'summoner', 'assassin', 'orbiter']
-        : ['slime', 'gunner', 'charger', 'spitter', 'assassin', 'orbiter'];
+      const themed = chapter === 1 ? ['laserDrone', 'sparkCrawler'] : chapter === 2 ? ['phaseWraith', 'hexMage'] : ['sunFin', 'cometImp'];
+      const pool = room === 1 ? ['slime', 'slime', 'bat', themed[0]]
+        : room === 2 ? ['slime', 'bat', 'gunner', 'spitter', themed[0], themed[1]]
+        : roomType === 'trap' ? ['spitter', 'turret', 'gunner', 'charger', 'assassin', themed[0]]
+        : roomType === 'elite' ? ['gunner', 'charger', 'summoner', 'assassin', 'orbiter', themed[0], themed[1]]
+        : ['slime', 'gunner', 'charger', 'spitter', 'assassin', 'orbiter', themed[0], themed[1]];
       for (let i = 0; i < count; i++) queue.push(choice(pool));
       if (wave === totalWaves) queue.push(roomType === 'elite' ? 'summoner' : room >= 6 ? 'charger' : room === 2 ? 'spitter' : 'gunner');
     }
@@ -1409,6 +1416,146 @@
           fireEnemyBullet(enemy, enemy.angle + 0.12, 225, enemy.damage * 0.7, { color: '#58e1d2' });
           enemy.attackTimer = random(1.35, 1.8);
         }
+      } else if (enemy.type === 'laserDrone') {
+        const radial = d > 310 ? 1 : d < 220 ? -0.8 : 0;
+        enemy.x += (dx / d * radial - dy / d * enemy.orbitDirection * 0.75) * enemy.speed * dt;
+        enemy.y += (dy / d * radial + dx / d * enemy.orbitDirection * 0.75) * enemy.speed * dt;
+        if (enemy.state === 'windup') {
+          enemy.stateTimer -= dt;
+          if (enemy.stateTimer <= 0) {
+            for (let i = -1; i <= 1; i++) fireEnemyBullet(enemy, enemy.angle + i * 0.07, 470, enemy.damage, { color: '#58e1d2' });
+            enemy.state = 'idle';
+            enemy.attackTimer = random(1.7, 2.3);
+            enemy.muzzle = 0.12;
+            sound('shoot', 'laser');
+          }
+        } else if (enemy.attackTimer <= 0 && d < 640) {
+          enemy.state = 'windup';
+          enemy.stateTimer = 0.62;
+          burst(enemy.x, enemy.y, '#58e1d2', 8, 70);
+        }
+      } else if (enemy.type === 'sparkCrawler') {
+        enemy.chargeTimer -= dt;
+        if (enemy.chargeState === 'idle') {
+          enemy.x += (dx / d + Math.sin(enemy.phase * 12) * 0.25) * enemy.speed * dt;
+          enemy.y += (dy / d + Math.cos(enemy.phase * 10) * 0.25) * enemy.speed * dt;
+          if (enemy.chargeTimer <= 0 && d < 470) {
+            enemy.chargeState = 'windup';
+            enemy.chargeTime = 0.42;
+            enemy.chargeX = dx / d;
+            enemy.chargeY = dy / d;
+          }
+        } else if (enemy.chargeState === 'windup') {
+          enemy.chargeTime -= dt;
+          if (enemy.chargeTime <= 0) {
+            enemy.chargeState = 'charge';
+            enemy.chargeTime = 0.34;
+            sound('dash');
+          }
+        } else {
+          enemy.chargeTime -= dt;
+          enemy.x += enemy.chargeX * 640 * dt;
+          enemy.y += enemy.chargeY * 640 * dt;
+          addParticle(enemy.x, enemy.y, '#ffc36b', 0.2, 3, random(-25, 25), random(-25, 25));
+          if (enemy.chargeTime <= 0) {
+            enemy.chargeState = 'idle';
+            enemy.chargeTimer = random(1.8, 2.7);
+          }
+        }
+      } else if (enemy.type === 'phaseWraith') {
+        enemy.specialTimer -= dt;
+        if (enemy.state === 'teleport') {
+          enemy.stateTimer -= dt;
+          if (enemy.stateTimer <= 0) {
+            enemy.x = enemy.targetX;
+            enemy.y = enemy.targetY;
+            enemy.state = 'idle';
+            enemy.specialTimer = random(2.4, 3.4);
+            enemy.attackTimer = 0.35;
+            for (let i = 0; i < 7; i++) fireEnemyBullet(enemy, i * TAU / 7 + enemy.phase, 210, enemy.damage * 0.75, { color: '#c69aff' });
+            burst(enemy.x, enemy.y, '#e2d8ff', 16, 130);
+            sound('dash');
+          }
+        } else {
+          enemy.x += -dy / d * enemy.orbitDirection * enemy.speed * 0.45 * dt;
+          enemy.y += dx / d * enemy.orbitDirection * enemy.speed * 0.45 * dt;
+          if (enemy.specialTimer <= 0) {
+            const angle = random(0, TAU);
+            enemy.targetX = clamp(player.x + Math.cos(angle) * random(150, 240), 40, W - 40);
+            enemy.targetY = clamp(player.y + Math.sin(angle) * random(130, 210), 40, H - 40);
+            enemy.state = 'teleport';
+            enemy.stateTimer = 0.38;
+          } else if (enemy.attackTimer <= 0 && d < 560) {
+            for (let i = -1; i <= 1; i++) fireEnemyBullet(enemy, enemy.angle + i * 0.16, 250, enemy.damage, { color: '#c69aff' });
+            enemy.attackTimer = random(1.8, 2.4);
+          }
+        }
+      } else if (enemy.type === 'hexMage') {
+        const radial = d > 300 ? 0.7 : d < 190 ? -0.7 : 0;
+        enemy.x += (dx / d * radial - dy / d * enemy.orbitDirection) * enemy.speed * dt;
+        enemy.y += (dy / d * radial + dx / d * enemy.orbitDirection) * enemy.speed * dt;
+        if (enemy.attackTimer <= 0 && d < 620) {
+          for (let ring = 0; ring < 2; ring++) {
+            for (let i = 0; i < 10; i++) {
+              if ((i + ring) % 5 === 0) continue;
+              fireEnemyBullet(enemy, i * TAU / 10 + enemy.phase * (ring ? -0.8 : 0.8) + ring * 0.18, 180 + ring * 35, enemy.damage * 0.72, { color: '#8fb7ff' });
+            }
+          }
+          fireEnemyBullet(enemy, enemy.angle, 330, enemy.damage, { color: '#e2d8ff' });
+          enemy.attackTimer = random(2.0, 2.6);
+          sound('shoot', 'plasma');
+        }
+      } else if (enemy.type === 'sunFin') {
+        if (enemy.state === 'leap') {
+          enemy.stateTimer -= dt;
+          enemy.trailTimer -= dt;
+          enemy.x += enemy.chargeX * 450 * dt;
+          enemy.y += enemy.chargeY * 450 * dt;
+          if (enemy.trailTimer <= 0) {
+            enemy.trailTimer = 0.13;
+            hazards.push({ x: enemy.x, y: enemy.y, r: 24, timer: 0.38, max: 0.38, hit: false });
+            addParticle(enemy.x, enemy.y, '#ffc36b', 0.3, 3, random(-20, 20), random(-20, 20));
+          }
+          if (enemy.stateTimer <= 0) {
+            enemy.state = 'idle';
+            enemy.chargeTimer = random(2.1, 3.0);
+          }
+        } else {
+          enemy.chargeTimer -= dt;
+          enemy.x += (dx / d * 0.55 - dy / d * Math.sin(enemy.phase * 3) * 0.35) * enemy.speed * dt;
+          enemy.y += (dy / d * 0.55 + dx / d * Math.sin(enemy.phase * 3) * 0.35) * enemy.speed * dt;
+          if (enemy.chargeTimer <= 0 && d < 540) {
+            enemy.state = 'leap';
+            enemy.stateTimer = 0.72;
+            enemy.trailTimer = 0;
+            enemy.chargeX = dx / d;
+            enemy.chargeY = dy / d;
+            sound('dash');
+          }
+        }
+      } else if (enemy.type === 'cometImp') {
+        enemy.specialTimer -= dt;
+        if (enemy.state === 'dash') {
+          enemy.stateTimer -= dt;
+          enemy.x += enemy.chargeX * 720 * dt;
+          enemy.y += enemy.chargeY * 720 * dt;
+          addParticle(enemy.x, enemy.y, '#ff7aa8', 0.24, 4, random(-35, 35), random(-35, 35));
+          if (enemy.stateTimer <= 0) {
+            enemy.state = 'idle';
+            enemy.specialTimer = random(2.0, 3.0);
+            for (let i = 0; i < 6; i++) fireEnemyBullet(enemy, i * TAU / 6, 190, enemy.damage * 0.7, { color: '#ff7aa8' });
+          }
+        } else {
+          enemy.x += (-dy / d * enemy.orbitDirection * 0.8 + dx / d * 0.25) * enemy.speed * dt;
+          enemy.y += (dx / d * enemy.orbitDirection * 0.8 + dy / d * 0.25) * enemy.speed * dt;
+          if (enemy.specialTimer <= 0 && d < 600) {
+            enemy.state = 'dash';
+            enemy.stateTimer = 0.46;
+            enemy.chargeX = dx / d;
+            enemy.chargeY = dy / d;
+            sound('dash');
+          }
+        }
       } else if (isBossType(enemy.type)) {
         updateBoss(enemy, dt, dx, dy, d);
       }
@@ -1492,8 +1639,8 @@
       }
       toast('棱镜守卫：裂隙棱镜');
     } else {
-      spawnBossMinion(enemy, 'turret', enemy.angle + 1.2, 105);
-      spawnBossMinion(enemy, 'orbiter', enemy.angle - 1.2, 105);
+      spawnBossMinion(enemy, 'laserDrone', enemy.angle + 1.2, 105);
+      spawnBossMinion(enemy, 'sparkCrawler', enemy.angle - 1.2, 105);
       for (let i = 0; i < 3; i++) hazards.push({ x: clamp(player.x + random(-130, 130), 65, W - 65), y: clamp(player.y + random(-110, 110), 65, H - 65), r: 52, timer: 1.05, max: 1.05, hit: false });
       toast('棱镜守卫：召唤护卫');
     }
@@ -1548,9 +1695,9 @@
       for (let i = -2; i <= 2; i++) fireEnemyBullet(enemy, enemy.angle + i * 0.12, 330, 13, { color: '#ff7aa8' });
       toast('虚空棱镜：黑洞阵列');
     } else if (pattern === 2) {
-      spawnBossMinion(enemy, 'assassin', enemy.angle + 0.8, 110);
-      spawnBossMinion(enemy, 'orbiter', enemy.angle - 0.8, 110);
-      if (enraged) spawnBossMinion(enemy, 'assassin', enemy.angle + Math.PI, 120);
+      spawnBossMinion(enemy, 'phaseWraith', enemy.angle + 0.8, 110);
+      spawnBossMinion(enemy, 'hexMage', enemy.angle - 0.8, 110);
+      if (enraged) spawnBossMinion(enemy, 'phaseWraith', enemy.angle + Math.PI, 120);
       toast('虚空棱镜：镜像猎手');
     } else {
       for (let i = -4; i <= 4; i++) fireEnemyBullet(enemy, enemy.angle + i * 0.11, 390, 14, { color: '#e2d8ff' });
@@ -1612,8 +1759,8 @@
       enemy.attackTimer = 2.2;
       toast('星蚀守望者：彗星冲撞');
     } else if (pattern === 2) {
-      spawnBossMinion(enemy, 'orbiter', enemy.angle + 1.1, 125);
-      spawnBossMinion(enemy, 'orbiter', enemy.angle - 1.1, 125);
+      spawnBossMinion(enemy, 'sunFin', enemy.angle + 1.1, 125);
+      spawnBossMinion(enemy, 'cometImp', enemy.angle - 1.1, 125);
       for (let i = 0; i < 14; i++) fireEnemyBullet(enemy, i * TAU / 14 + enemy.phase, 230, 10, { color: '#65e3b1' });
       toast('星蚀守望者：卫星阵列');
     } else if (pattern === 3) {
@@ -4209,6 +4356,35 @@
         ctx.fillRect(14, 10, 26, 3);
         ctx.fillStyle = '#ffe48a';
         ctx.fillRect(3, -5, 5, 10);
+      } else if (id === 'scythe') {
+        ctx.fillStyle = '#07121b';
+        ctx.fillRect(-14, -4, 48, 8);
+        ctx.fillStyle = '#3c2b45';
+        ctx.fillRect(-11, -2, 41, 4);
+        ctx.fillStyle = '#c69aff';
+        ctx.fillRect(24, -29, 13, 40);
+        ctx.fillRect(36, -35, 29, 11);
+        ctx.fillRect(56, -29, 11, 21);
+        ctx.fillStyle = '#e2d8ff';
+        ctx.fillRect(27, -27, 5, 35);
+        ctx.fillRect(39, -33, 23, 3);
+        ctx.fillStyle = '#ffc36b';
+        ctx.fillRect(18, -8, 8, 16);
+      } else if (id === 'gauntlets') {
+        ctx.fillStyle = '#07121b';
+        ctx.fillRect(-11, -15, 27, 30);
+        ctx.fillRect(13, -11, 21, 22);
+        ctx.fillStyle = '#6f4932';
+        ctx.fillRect(-8, -12, 20, 24);
+        ctx.fillRect(16, -8, 14, 16);
+        ctx.fillStyle = '#ffb36b';
+        ctx.fillRect(-5, -10, 14, 6);
+        ctx.fillRect(19, -6, 9, 5);
+        ctx.fillStyle = '#fff0b0';
+        ctx.fillRect(-1, -9, 6, 3);
+        ctx.fillRect(22, -5, 4, 2);
+        ctx.fillStyle = '#ff6377';
+        ctx.fillRect(-9, 7, 21, 4);
       } else {
         ctx.fillStyle = '#07121b';
         ctx.fillRect(-7, -5, 20, 10);
@@ -4419,18 +4595,6 @@
       ctx.fillStyle = '#2b211d'; ctx.fillRect(-2, 9, 12, 13); ctx.fillRect(12, 8, 8, 9);
       ctx.fillStyle = '#fff0b0'; ctx.fillRect(60, -5, 6, 9);
       ctx.fillStyle = '#ff6377'; ctx.fillRect(-9, -13, 6, 4);
-    } else if (id === 'scythe') {
-      ctx.fillRect(-12, -4, 44, 8);
-      ctx.fillStyle = '#3c2b45'; ctx.fillRect(-9, -2, 38, 4);
-      ctx.fillStyle = '#c69aff'; ctx.fillRect(22, -25, 12, 35); ctx.fillRect(34, -30, 25, 10); ctx.fillRect(51, -25, 10, 18);
-      ctx.fillStyle = '#e2d8ff'; ctx.fillRect(25, -23, 5, 30); ctx.fillRect(37, -28, 20, 3);
-      ctx.fillStyle = '#ffc36b'; ctx.fillRect(17, -7, 7, 14);
-    } else if (id === 'gauntlets') {
-      ctx.fillRect(-9, -13, 24, 26); ctx.fillRect(12, -10, 19, 20);
-      ctx.fillStyle = '#6f4932'; ctx.fillRect(-6, -10, 18, 20); ctx.fillRect(15, -7, 13, 14);
-      ctx.fillStyle = '#ffb36b'; ctx.fillRect(-3, -8, 12, 5); ctx.fillRect(18, -5, 8, 4);
-      ctx.fillStyle = '#fff0b0'; ctx.fillRect(0, -7, 5, 3); ctx.fillRect(21, -4, 4, 2);
-      ctx.fillStyle = '#ff6377'; ctx.fillRect(-7, 6, 19, 4);
     } else if (id === 'chakram') {
       ctx.fillStyle = '#07121b'; ctx.fillRect(-8, -16, 22, 32); ctx.fillRect(8, -11, 13, 22);
       ctx.fillStyle = '#65e3b1'; ctx.fillRect(-4, -12, 14, 24);
@@ -4801,6 +4965,86 @@
         ctx.fillRect(-4, -2, 8, 4);
         ctx.restore();
       }
+    } else if (type === 'laserDrone') {
+      const rotor = Math.sin(time * 22) * 3;
+      const charging = enemy?.state === 'windup';
+      ctx.translate(0, -8 + Math.sin(time * 4) * 3);
+      ctx.fillStyle = '#102a2c'; ctx.fillRect(-25, -8 - rotor, 18, 4); ctx.fillRect(7, -8 + rotor, 18, 4);
+      ctx.fillStyle = '#58e1d2'; ctx.fillRect(-22, -9 - rotor, 12, 2); ctx.fillRect(10, -9 + rotor, 12, 2);
+      ctx.fillStyle = '#07151d'; ctx.fillRect(-18, -8, 36, 24); ctx.fillRect(-12, -14, 24, 8);
+      ctx.fillStyle = '#31556b'; ctx.fillRect(-14, -5, 28, 17);
+      ctx.fillStyle = '#58e1d2'; ctx.fillRect(-10, -3, 20, 5);
+      ctx.fillStyle = charging ? '#fff0b0' : '#ff6377'; ctx.fillRect(-5, 1, 10, 7);
+      ctx.fillStyle = '#d9fff7'; ctx.fillRect(-2, 2, 4, 4);
+      ctx.fillStyle = '#182d36'; ctx.fillRect(-10, 11, 5, 7); ctx.fillRect(5, 11, 5, 7);
+      if (charging) {
+        ctx.strokeStyle = `rgba(88,225,210,${0.35 + Math.sin(time * 18) * 0.2})`; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(0, 3, 15 + Math.sin(time * 12) * 2, 0, TAU); ctx.stroke();
+      }
+    } else if (type === 'sparkCrawler') {
+      const leg = Math.sin(time * 16) * 3;
+      const windup = enemy?.chargeState === 'windup';
+      if (windup) ctx.translate(Math.sin(time * 35) * 2, 0);
+      ctx.fillStyle = '#2c261c'; ctx.fillRect(-18, -4, 36, 18);
+      ctx.fillStyle = '#6f5736'; ctx.fillRect(-14, -1, 28, 12);
+      ctx.fillStyle = '#ffc36b'; ctx.fillRect(-9, -3, 18, 5);
+      ctx.fillStyle = '#2c261c';
+      ctx.fillRect(-16, 8, 5, 9 + leg); ctx.fillRect(-7, 9, 4, 8 - leg); ctx.fillRect(5, 9, 4, 8 + leg); ctx.fillRect(13, 8, 5, 9 - leg);
+      ctx.fillStyle = '#ff9466'; ctx.fillRect(-15, 14 + leg, 4, 3); ctx.fillRect(13, 14 - leg, 4, 3);
+      ctx.fillStyle = '#ff6377'; ctx.fillRect(7, 1, 7, 5);
+      ctx.fillStyle = '#fff0b0'; ctx.fillRect(9, 2, 3, 2);
+      ctx.fillStyle = '#ffc36b'; ctx.fillRect(-24, -2, 7, 3); ctx.fillRect(-29, 1, 6, 2);
+    } else if (type === 'phaseWraith') {
+      const fading = enemy?.state === 'teleport';
+      ctx.translate(0, -7 + Math.sin(time * 3.5) * 4);
+      if (fading) ctx.globalAlpha = 0.35 + Math.sin(time * 26) * 0.22;
+      ctx.fillStyle = '#160f24';
+      ctx.beginPath(); ctx.moveTo(-20, 24); ctx.lineTo(-14, -12); ctx.lineTo(-7, -25); ctx.lineTo(8, -25); ctx.lineTo(16, -10); ctx.lineTo(22, 24); ctx.lineTo(10, 18); ctx.lineTo(2, 26); ctx.lineTo(-7, 18); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#3b2b56';
+      ctx.beginPath(); ctx.moveTo(-15, 20); ctx.lineTo(-10, -9); ctx.lineTo(-4, -19); ctx.lineTo(6, -19); ctx.lineTo(12, -7); ctx.lineTo(17, 20); ctx.lineTo(8, 15); ctx.lineTo(0, 21); ctx.lineTo(-8, 15); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#21192f'; ctx.fillRect(-10, -14, 20, 14);
+      ctx.fillStyle = '#c69aff'; ctx.fillRect(-6, -10, 4, 4); ctx.fillRect(3, -10, 4, 4);
+      ctx.fillStyle = '#e2d8ff'; ctx.fillRect(-5, -9, 2, 2); ctx.fillRect(4, -9, 2, 2);
+      ctx.fillStyle = '#58e1d2'; ctx.fillRect(-13, 5, 4, 4); ctx.fillRect(10, 8, 3, 3);
+      ctx.globalAlpha = 1;
+    } else if (type === 'hexMage') {
+      ctx.translate(0, -5 + Math.sin(time * 3) * 3);
+      ctx.fillStyle = '#111a2e';
+      ctx.beginPath(); ctx.moveTo(-23, 29); ctx.lineTo(-15, -12); ctx.lineTo(-7, -25); ctx.lineTo(8, -25); ctx.lineTo(17, -10); ctx.lineTo(24, 29); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#2b3d61';
+      ctx.beginPath(); ctx.moveTo(-17, 25); ctx.lineTo(-11, -9); ctx.lineTo(-4, -19); ctx.lineTo(5, -19); ctx.lineTo(12, -7); ctx.lineTo(18, 25); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#8fb7ff'; ctx.fillRect(-11, -7, 22, 5); ctx.fillRect(-14, 13, 28, 3);
+      ctx.fillStyle = '#17233b'; ctx.fillRect(-11, -22, 22, 17);
+      ctx.fillStyle = '#e2d8ff'; ctx.fillRect(-6, -16, 12, 6);
+      ctx.fillStyle = '#17233b'; ctx.fillRect(-2, -15, 4, 3);
+      ctx.save(); ctx.translate(22, 2); ctx.rotate(-0.25);
+      ctx.fillStyle = '#111a2e'; ctx.fillRect(-2, -31, 5, 58);
+      ctx.strokeStyle = '#8fb7ff'; ctx.lineWidth = 3; ctx.beginPath();
+      for (let i = 0; i < 6; i++) { const a = i * TAU / 6; const x = Math.cos(a) * 9; const y = -34 + Math.sin(a) * 9; if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y); }
+      ctx.closePath(); ctx.stroke(); ctx.restore();
+      for (let i = 0; i < 3; i++) { const a = time * 2 + i * TAU / 3; ctx.fillStyle = i % 2 ? '#58e1d2' : '#8fb7ff'; ctx.fillRect(Math.cos(a) * 24 - 2, Math.sin(a) * 17 - 2, 5, 5); }
+    } else if (type === 'sunFin') {
+      const flap = Math.sin(time * 5) * 6;
+      ctx.translate(0, -5);
+      ctx.fillStyle = '#3b2430';
+      ctx.beginPath(); ctx.moveTo(-10, -10); ctx.lineTo(-42, -24 - flap); ctx.lineTo(-32, 2); ctx.lineTo(-12, 12); ctx.closePath(); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(10, -10); ctx.lineTo(42, -24 - flap); ctx.lineTo(32, 2); ctx.lineTo(12, 12); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#ff9466'; ctx.fillRect(-36, -19 - flap, 16, 4); ctx.fillRect(20, -19 - flap, 16, 4);
+      ctx.fillStyle = '#5e4730'; ctx.fillRect(-17, -13, 34, 30); ctx.fillRect(-10, -20, 20, 10);
+      ctx.fillStyle = '#ffc36b'; ctx.fillRect(-12, -9, 24, 17);
+      ctx.fillStyle = '#fff0b0'; ctx.fillRect(-6, -5, 12, 9);
+      ctx.fillStyle = '#ff6377'; ctx.fillRect(-3, -3, 6, 5);
+      ctx.fillStyle = '#3b2430'; ctx.fillRect(-9, 15, 5, 10); ctx.fillRect(5, 15, 5, 10);
+    } else if (type === 'cometImp') {
+      const dash = enemy?.state === 'dash';
+      ctx.fillStyle = '#3b1d2d';
+      ctx.beginPath(); ctx.moveTo(-10, 4); ctx.lineTo(-42, -10); ctx.lineTo(-31, 2); ctx.lineTo(-48, 8); ctx.lineTo(-14, 14); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#ff7aa8'; ctx.fillRect(-35, -5, 18, 4); ctx.fillRect(-42, 5, 16, 3);
+      ctx.fillStyle = '#271522'; ctx.fillRect(-14, -17, 28, 34); ctx.fillRect(-10, -25, 7, 12); ctx.fillRect(4, -25, 7, 12);
+      ctx.fillStyle = '#ff7aa8'; ctx.fillRect(-11, -14, 22, 9); ctx.fillRect(-8, -23, 4, 8); ctx.fillRect(5, -23, 4, 8);
+      ctx.fillStyle = '#ffe48a'; ctx.fillRect(-7, -10, 5, 4); ctx.fillRect(3, -10, 5, 4);
+      ctx.fillStyle = '#3b1d2d'; ctx.fillRect(-11, 13, 7, 10); ctx.fillRect(5, 13, 7, 10);
+      if (dash) { ctx.strokeStyle = 'rgba(255,122,168,.55)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(0, 0, 24, 0, TAU); ctx.stroke(); }
     } else if (type === 'boss2') {
       const pulse = Math.sin(time * 4) * 3;
       const enraged = enemy && enemy.hp < enemy.maxHp * 0.5;
@@ -5597,8 +5841,9 @@
         element.style.removeProperty('bottom');
         return;
       }
-      const marginX = Math.min(0.2, (element.offsetWidth || 70) / 2 / Math.max(1, rect.width) + 0.01);
-      const marginY = Math.min(0.2, (element.offsetHeight || 50) / 2 / Math.max(1, rect.height) + 0.01);
+      const edgeMargin = position.edge ? 0.003 : 0.01;
+      const marginX = Math.min(0.2, (element.offsetWidth || 70) / 2 / Math.max(1, rect.width) + edgeMargin);
+      const marginY = Math.min(0.2, (element.offsetHeight || 50) / 2 / Math.max(1, rect.height) + edgeMargin);
       element.style.left = `${clamp(position.x, marginX, 1 - marginX) * 100}%`;
       element.style.top = `${clamp(position.y, marginY, 1 - marginY) * 100}%`;
       element.style.right = 'auto';
@@ -5655,11 +5900,13 @@
         if (!layoutMode || !layoutDrag || layoutDrag.pointerId !== event.pointerId) return;
         event.preventDefault();
         const rect = $('canvasWrap').getBoundingClientRect();
-        const marginX = Math.min(0.2, element.offsetWidth / 2 / rect.width + 0.01);
-        const marginY = Math.min(0.2, element.offsetHeight / 2 / rect.height + 0.01);
+        const edgeMargin = buttonLayout[layoutDrag.key]?.edge ? 0.003 : 0.01;
+        const marginX = Math.min(0.2, element.offsetWidth / 2 / rect.width + edgeMargin);
+        const marginY = Math.min(0.2, element.offsetHeight / 2 / rect.height + edgeMargin);
         const position = {
           x: clamp((event.clientX - rect.left) / rect.width, marginX, 1 - marginX),
-          y: clamp((event.clientY - rect.top) / rect.height, marginY, 1 - marginY)
+          y: clamp((event.clientY - rect.top) / rect.height, marginY, 1 - marginY),
+          edge: Boolean(buttonLayout[layoutDrag.key]?.edge)
         };
         buttonLayout[layoutDrag.key] = position;
         element.style.left = `${position.x * 100}%`;
