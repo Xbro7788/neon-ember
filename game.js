@@ -57,6 +57,8 @@
   let ROOMS = ROOM_CHAPTERS[0];
   let chapter = 1;
   let pendingChapterAdvance = false;
+  let endless = false;
+  let endlessCycle = 0;
   const ROOM_LAYOUTS = [
     { id: 'pillars', label: '柱子阵' }, { id: 'cross', label: '十字回廊' }, { id: 'ring', label: '环形祭坛' },
     { id: 'lanes', label: '三通道' }, { id: 'islands', label: '废墟群岛' }, { id: 'maze', label: '错位迷宫' },
@@ -110,6 +112,13 @@
     { id: 'switchBoost', name: '双持协调', icon: 'Ⅱ', desc: '切换武器后 1.5 秒内，攻击速度提升 25%。', rarity: '稀有', color: '#ffc36b', weight: 7, max: 3, apply: (p) => p.switchBoost += 0.25 },
     { id: 'bulletClear', name: '弹幕净化', icon: '◌', desc: '近战时净化周围未被反弹的敌人弹幕。', rarity: '史诗', color: '#58e1d2', weight: 5, max: 2, apply: () => {} }
   ];
+
+  const ENDLESS_UPGRADES = [
+    { id: 'endlessDamage', name: '无尽过载', icon: '✦', desc: '无尽模式专属：攻击力永久提升 15%。', rarity: '无尽', color: '#c69aff', weight: 10, max: 99, apply: (p) => p.damage *= 1.15 },
+    { id: 'endlessVitality', name: '星骸容器', icon: '♥', desc: '无尽模式专属：最大生命提升 20，并恢复 20 点。', rarity: '无尽', color: '#ff7aa8', weight: 10, max: 99, apply: (p) => { p.maxHp += 20; p.hp = Math.min(p.maxHp, p.hp + 20); } },
+    { id: 'endlessHaste', name: '超频回路', icon: '≋', desc: '无尽模式专属：射速永久提升 12%。', rarity: '无尽', color: '#65e3b1', weight: 10, max: 99, apply: (p) => p.fireRate *= 1.12 }
+  ];
+  const ALL_UPGRADES = [...UPGRADES, ...ENDLESS_UPGRADES];
 
   const WEAPONS = {
     pulse: { name: '脉冲步枪', short: '脉冲', icon: '✦', type: 'ranged', damage: 18, rate: 4.5, pellets: 1, spread: 0.015, speed: 760, pierce: 0, color: '#b8f36b' },
@@ -325,13 +334,13 @@
     const save = readRunSave();
     const valid = save && Number.isInteger(save.chapter) && Number.isInteger(save.room) && save.player;
     $('continueBtn').classList.toggle('hidden', !valid);
-    if (valid) $('continueSummary').textContent = `第 ${save.chapter} 章 · 房间 ${save.room} · ${Math.ceil(save.player.hp || 0)} HP`;
+    if (valid) $('continueSummary').textContent = `${save.endless ? `无尽第 ${(save.endlessCycle || 0) + 1} 轮` : `第 ${save.chapter} 章`} · 房间 ${save.room} · ${Math.ceil(save.player.hp || 0)} HP`;
   }
 
   function saveGame() {
     if (state !== 'playing' && state !== 'paused') return;
     const data = {
-      version: 2, chapter, room, seed, kills, coins, score, runTime, upgradeCount,
+      version: 3, chapter, room, seed, kills, coins, score, runTime, upgradeCount, endless, endlessCycle,
       upgradeLevels: { ...upgradeLevels },
       metrics: currentRunMetrics,
       player: { ...player, weapons: [...player.weapons], weaponQualities: [...(player.weaponQualities || ['common', 'common'])], dashTimer: 0, meleeTimer: 0, invuln: 0 }
@@ -349,6 +358,8 @@
     const save = readRunSave();
     if (!save?.player || !Number.isInteger(save.chapter) || !Number.isInteger(save.room)) return;
     chapter = clamp(save.chapter, 1, ROOM_CHAPTERS.length);
+    endless = Boolean(save.endless);
+    endlessCycle = Math.max(0, Number(save.endlessCycle) || 0);
     ROOMS = ROOM_CHAPTERS[chapter - 1];
     room = clamp(save.room, 1, ROOMS.length);
     seed = Number.isFinite(save.seed) ? save.seed : Math.floor(Math.random() * 999999);
@@ -499,10 +510,12 @@
     oscillator.stop(now + duration);
   }
 
-  function resetGame() {
+  function resetGame(endlessMode = false) {
     seed = Math.floor(Math.random() * 999999);
     chapter = 1;
     pendingChapterAdvance = false;
+    endless = Boolean(endlessMode);
+    endlessCycle = 0;
     ROOMS = ROOM_CHAPTERS[0];
     buildMap();
     room = 1;
@@ -538,7 +551,7 @@
     touch.y = 0;
     $('eventLog').innerHTML = '';
     $('seedLabel').textContent = String(seed).padStart(6, '0');
-    addLog('冒险者信号已接入');
+    addLog(endless ? '无尽模式已接入 · 怪物将持续变强' : '冒险者信号已接入');
     startRoom();
   }
 
@@ -567,7 +580,7 @@
     spawnQueue = [];
     wave = 1;
     wavePending = 0;
-    totalWaves = theme.waves;
+    totalWaves = theme.waves + (endless && roomType !== 'boss' ? Math.min(2, endlessCycle) : 0);
     enemyTotal = 0;
     enemySpawned = 0;
     hazardTimer = 3.5;
@@ -689,7 +702,8 @@
   }
 
   function makeEnemy(type, x, y) {
-    const hpScale = 1 + (room - 1) * 0.14 + (chapter - 1) * 0.38;
+    const endlessScale = endless ? 1 + endlessCycle * 0.55 + (room - 1) * 0.06 : 1;
+    const hpScale = (1 + (room - 1) * 0.14 + (chapter - 1) * 0.38) * endlessScale;
     const definitions = {
       slime: { r: 17, hp: 38, speed: 83, damage: 10, color: '#80d45e' },
       bat: { r: 14, hp: 29, speed: 135, damage: 8, color: '#b38aff' },
@@ -706,10 +720,12 @@
     };
     const def = definitions[type];
     const elite = roomType === 'elite' || (roomEvent?.id === 'veteran' && Math.random() < 0.38);
-    const maxHp = Math.round(def.hp * hpScale * (elite && type !== 'boss' ? 1.28 : 1));
+    const maxHp = Math.round(def.hp * hpScale * (elite && !isBossType(type) ? 1.28 : 1));
+    const endlessSpeed = endless ? 1 + Math.min(0.5, endlessCycle * 0.07 + (room - 1) * 0.012) : 1;
+    const endlessDamage = endless ? 1 + endlessCycle * 0.16 + (room - 1) * 0.025 : 1;
     return {
       id: Math.random(), type, x, y, r: def.r, hp: maxHp, maxHp,
-      speed: def.speed * (room === 2 ? 1.15 : 1) * (elite ? 1.08 : 1), damage: def.damage * (elite ? 1.15 : 1),
+      speed: def.speed * endlessSpeed * (room === 2 ? 1.15 : 1) * (elite ? 1.08 : 1), damage: def.damage * endlessDamage * (elite ? 1.15 : 1),
       color: def.color, angle: 0, attackTimer: random(0.5, 1.8),
       chargeTimer: random(1.2, 2.8), chargeState: 'idle', chargeTime: 0,
       chargeX: 0, chargeY: 0, hitFlash: 0, spawnTime: 0.55, muzzle: 0,
@@ -739,7 +755,7 @@
       currentRunMetrics.bossEncounters = (currentRunMetrics.bossEncounters || 0) + 1;
       queue.push(chapter === 1 ? 'boss' : chapter === 2 ? 'boss2' : 'boss3');
     } else {
-      const count = 4 + Math.ceil(room * 1.15) + (roomType === 'elite' ? 2 : 0) + Math.floor(Math.random() * 2);
+      const count = 4 + Math.ceil(room * 1.15) + (roomType === 'elite' ? 2 : 0) + Math.floor(Math.random() * 2) + (endless ? Math.min(10, endlessCycle * 2) : 0);
       const pool = room === 1 ? ['slime', 'slime', 'bat']
         : room === 2 ? ['slime', 'bat', 'bat', 'gunner', 'spitter']
         : roomType === 'trap' ? ['spitter', 'turret', 'gunner', 'charger', 'assassin']
@@ -1798,7 +1814,7 @@
       drops.push({ type: 'heal', x: W / 2 + random(-28, 28), y: 172, vx: random(-70, 70), vy: -150, value: 18, life: 45, phase: 0, pickupDelay: 0.35 });
       rewards.push('治疗');
     }
-    const pool = UPGRADES.filter((upgrade) => (upgradeLevels[upgrade.id] || 0) < upgrade.max);
+    const pool = (endless ? ALL_UPGRADES : UPGRADES).filter((upgrade) => (upgradeLevels[upgrade.id] || 0) < upgrade.max);
     const upgrade = choice(pool.length ? pool : UPGRADES);
     grantUpgrade(upgrade);
     rewards.push(upgrade.name);
@@ -2086,7 +2102,7 @@
       return { kind: 'weapon', weaponId, quality, text: `获得${rarityInfo(quality).name}武器 · ${WEAPONS[weaponId].name}` };
     }
     if (roll < 0.58) {
-      const pool = UPGRADES.filter((upgrade) => (upgradeLevels[upgrade.id] || 0) < upgrade.max);
+      const pool = (endless ? ALL_UPGRADES : UPGRADES).filter((upgrade) => (upgradeLevels[upgrade.id] || 0) < upgrade.max);
       const upgrade = choice(pool.length ? pool : UPGRADES);
       return { kind: 'upgrade', upgrade, text: `获得强化 · ${upgrade.name}` };
     }
@@ -2223,7 +2239,7 @@
       activeSpecial.result = '命匣交易 · 最大生命 +20';
     } else {
       player.hp -= 15;
-      const pool = UPGRADES.filter((upgrade) => (upgradeLevels[upgrade.id] || 0) < upgrade.max);
+      const pool = (endless ? ALL_UPGRADES : UPGRADES).filter((upgrade) => (upgradeLevels[upgrade.id] || 0) < upgrade.max);
       const upgrade = choice(pool.length ? pool : UPGRADES);
       grantUpgrade(upgrade);
       activeSpecial.result = `诅咒模块 · ${upgrade.name}`;
@@ -2258,10 +2274,11 @@
     mouse.down = false;
     touch.firing = false;
     const finalChapter = chapter >= ROOM_CHAPTERS.length;
-    $('chapterEyebrow').textContent = finalChapter ? 'EXPEDITION COMPLETE' : 'CHAPTER CLEARED';
-    $('chapterTitle').textContent = finalChapter ? '星蚀守望者已陨落' : chapter === 1 ? '棱镜核心已熄灭' : '虚空棱镜已熄灭';
-    $('chapterSubtitle').textContent = finalChapter ? '你穿越三重遗迹，让整片星海重新看见了光。' : chapter === 1 ? '苔潮与碎光正在显现，新的道路已经开启。' : '星骸沙海正在重构，最后的守望者已经苏醒。';
-    $('enterChapterBtn').innerHTML = finalChapter ? '完成冒险 <span>→</span>' : '进入下一章节 <span>→</span>';
+    const endlessFinal = finalChapter && endless;
+    $('chapterEyebrow').textContent = endlessFinal ? `ENDLESS CYCLE ${endlessCycle + 1}` : finalChapter ? 'EXPEDITION COMPLETE' : 'CHAPTER CLEARED';
+    $('chapterTitle').textContent = endlessFinal ? '无尽循环已完成' : finalChapter ? '星蚀守望者已陨落' : chapter === 1 ? '棱镜核心已熄灭' : '虚空棱镜已熄灭';
+    $('chapterSubtitle').textContent = endlessFinal ? '遗迹重新展开，怪物将变得更加强大。' : finalChapter ? '你穿越三重遗迹，让整片星海重新看见了光。' : chapter === 1 ? '苔潮与碎光正在显现，新的道路已经开启。' : '星骸沙海正在重构，最后的守望者已经苏醒。';
+    $('enterChapterBtn').innerHTML = endlessFinal ? '进入下一轮无尽 <span>→</span>' : finalChapter ? '完成冒险 <span>→</span>' : '进入下一章节 <span>→</span>';
     $('chapterScreen').classList.remove('hidden');
     $('gameStatus').textContent = '章节完成 · 等待玩家确认';
     addLog(`第 ${chapter} 章节完成，等待进入新的遗迹`);
@@ -2270,7 +2287,7 @@
   function enterNextChapter() {
     if (state !== 'chapter') return;
     $('chapterScreen').classList.add('hidden');
-    if (chapter >= ROOM_CHAPTERS.length) {
+    if (chapter >= ROOM_CHAPTERS.length && !endless) {
       endRun(true);
       return;
     }
@@ -2373,7 +2390,7 @@
   }
 
   function showUpgrades() {
-    const available = UPGRADES.filter((upgrade) => (upgradeLevels[upgrade.id] || 0) < upgrade.max);
+    const available = (endless ? ALL_UPGRADES : UPGRADES).filter((upgrade) => (upgradeLevels[upgrade.id] || 0) < upgrade.max);
     const pool = [];
     for (const upgrade of available) {
       for (let i = 0; i < upgrade.weight; i++) pool.push(upgrade);
@@ -2412,12 +2429,19 @@
     $('upgradeScreen').classList.add('hidden');
     $('chapterScreen').classList.add('hidden');
     if (pendingChapterAdvance) {
-      chapter++;
+      if (chapter >= ROOM_CHAPTERS.length && endless) {
+        endlessCycle++;
+        chapter = 1;
+        addLog(`进入无尽第 ${endlessCycle + 1} 轮 · 怪物强度提升`);
+        toast(`无尽第 ${endlessCycle + 1} 轮 · 怪物持续变强`);
+      } else {
+        chapter++;
+        addLog(`进入第 ${chapter} 章节 · 地图已更换`);
+      }
       ROOMS = ROOM_CHAPTERS[chapter - 1];
       room = 1;
       pendingChapterAdvance = false;
       buildMap();
-      addLog(`进入第 ${chapter} 章节 · 地图已更换`);
     } else {
       room++;
     }
@@ -2439,7 +2463,7 @@
       id: currentRunMetrics.runId,
       startedAt: currentRunMetrics.startedAt,
       endedAt: new Date().toISOString(),
-      victory, chapter, room, score, kills, runTime,
+      victory, mode: endless ? 'endless' : 'campaign', endlessCycle, chapter, room, score, kills, runTime,
       weapons: player.weapons.map((id, index) => ({ id, name: WEAPONS[id]?.name || id, quality: getWeaponRarity(index) })),
       metrics: { ...currentRunMetrics, events: currentRunMetrics.events.slice(-150) }
     };
@@ -2482,7 +2506,7 @@
     }
     const metrics = record.metrics || {};
     const rows = [
-      ['结果', record.victory ? '通关' : '失败'],
+      ['结果', `${record.mode === 'endless' ? `无尽第 ${(record.endlessCycle || 0) + 1} 轮` : record.victory ? '通关' : '失败'}`],
       ['章节 / 房间', `${record.chapter} · ${record.room}`],
       ['得分', record.score.toLocaleString()],
       ['击杀', record.kills],
@@ -2495,7 +2519,7 @@
       ['主要伤害来源', metrics.lastDamageSource || '无']
     ];
     const weaponRows = Object.entries(metrics.damageByWeapon || {}).sort((a, b) => b[1] - a[1]).slice(0, 5);
-    const upgradeRows = Object.entries(metrics.upgrades || {}).map(([id, level]) => `${UPGRADES.find((upgrade) => upgrade.id === id)?.name || id} ${romanNumeral(level)}`);
+    const upgradeRows = Object.entries(metrics.upgrades || {}).map(([id, level]) => `${ALL_UPGRADES.find((upgrade) => upgrade.id === id)?.name || id} ${romanNumeral(level)}`);
     $('historyDetail').innerHTML = `<h3>${new Date(record.endedAt).toLocaleString()}</h3><div class="history-metrics">${rows.map(([label, value]) => `<div><span>${label}</span><b>${value}</b></div>`).join('')}</div><h3 style="margin-top:16px">武器伤害</h3><div class="history-metrics">${weaponRows.length ? weaponRows.map(([id, value]) => `<div><span>${WEAPONS[id]?.name || id}</span><b>${Math.round(value)}</b></div>`).join('') : '<div><span>无</span><b>0</b></div>'}</div><h3 style="margin-top:16px">卡牌</h3><div class="history-events">${upgradeRows.length ? upgradeRows.map((text) => `<div>${text}</div>`).join('') : '<div>无</div>'}</div><h3 style="margin-top:16px">事件尾迹</h3><div class="history-events">${(metrics.events || []).slice(-20).reverse().map((event) => `<div><time>${formatTime(event.time)}</time>${event.message}</div>`).join('') || '<div>无事件</div>'}</div>`;
   }
 
@@ -2518,7 +2542,7 @@
     history.forEach((record) => {
       const button = document.createElement('button');
       button.className = `history-run${record.id === selectedHistoryId ? ' active' : ''}`;
-      button.innerHTML = `<b>${record.victory ? '通关' : '失败'} · ${record.score.toLocaleString()} 分</b><small>${new Date(record.endedAt).toLocaleString()} · ${record.chapter}-${record.room} · ${formatTime(record.runTime)}</small>`;
+      button.innerHTML = `<b>${record.mode === 'endless' ? `无尽 ${(record.endlessCycle || 0) + 1} 轮` : record.victory ? '通关' : '失败'} · ${record.score.toLocaleString()} 分</b><small>${new Date(record.endedAt).toLocaleString()} · ${record.chapter}-${record.room} · ${formatTime(record.runTime)}</small>`;
       button.addEventListener('click', () => {
         selectedHistoryId = record.id;
         renderHistory();
@@ -2539,8 +2563,8 @@
       mime = 'application/json';
       extension = 'json';
     } else {
-      const header = ['id', 'startedAt', 'endedAt', 'victory', 'chapter', 'room', 'score', 'kills', 'runTime', 'damageDealt', 'damageTaken', 'shotsFired', 'shotsHit', 'accuracy', 'dps', 'roomsCleared', 'bossesDefeated', 'coinsEarned', 'coinsSpent', 'lastDamageSource'];
-      const rows = history.map((record) => [record.id, record.startedAt, record.endedAt, record.victory ? 1 : 0, record.chapter, record.room, record.score, record.kills, record.runTime, record.metrics?.damageDealt || 0, record.metrics?.damageTaken || 0, record.metrics?.shotsFired || 0, record.metrics?.shotsHit || 0, runAccuracy(record).toFixed(2), runDps(record).toFixed(2), record.metrics?.roomsCleared || 0, record.metrics?.bossesDefeated || 0, record.metrics?.coinsEarned || 0, record.metrics?.coinsSpent || 0, record.metrics?.lastDamageSource || '']);
+      const header = ['id', 'startedAt', 'endedAt', 'mode', 'endlessCycle', 'victory', 'chapter', 'room', 'score', 'kills', 'runTime', 'damageDealt', 'damageTaken', 'shotsFired', 'shotsHit', 'accuracy', 'dps', 'roomsCleared', 'bossesDefeated', 'coinsEarned', 'coinsSpent', 'lastDamageSource'];
+      const rows = history.map((record) => [record.id, record.startedAt, record.endedAt, record.mode || 'campaign', record.endlessCycle || 0, record.victory ? 1 : 0, record.chapter, record.room, record.score, record.kills, record.runTime, record.metrics?.damageDealt || 0, record.metrics?.damageTaken || 0, record.metrics?.shotsFired || 0, record.metrics?.shotsHit || 0, runAccuracy(record).toFixed(2), runDps(record).toFixed(2), record.metrics?.roomsCleared || 0, record.metrics?.bossesDefeated || 0, record.metrics?.coinsEarned || 0, record.metrics?.coinsSpent || 0, record.metrics?.lastDamageSource || '']);
       const escape = (value) => `"${String(value).replaceAll('"', '""')}"`;
       content = [header, ...rows].map((row) => row.map(escape).join(',')).join('\n');
       mime = 'text/csv';
@@ -2610,7 +2634,7 @@
   }
 
   function updateCardStrip() {
-    const cards = UPGRADES.filter((upgrade) => (upgradeLevels[upgrade.id] || 0) > 0);
+    const cards = ALL_UPGRADES.filter((upgrade) => (upgradeLevels[upgrade.id] || 0) > 0);
     const markup = cards.map((upgrade) => `<span class="mini-card" style="--card-color:${upgrade.color}" title="${upgrade.name} ${romanNumeral(upgradeLevels[upgrade.id])}">${upgrade.icon}<small>${romanNumeral(upgradeLevels[upgrade.id])}</small></span>`).join('');
     $('portraitCards').innerHTML = markup || '<span class="muted-label">尚未获得卡牌</span>';
     $('hudCards').innerHTML = markup;
@@ -2637,7 +2661,7 @@
       ['闪避', `${player.dashCooldown.toFixed(2)}s`]
     ];
     $('buildSummary').innerHTML = summary.map(([label, value]) => `<div><span>${label}</span><strong>${value}</strong></div>`).join('');
-    const cards = UPGRADES.filter((upgrade) => (upgradeLevels[upgrade.id] || 0) > 0);
+    const cards = ALL_UPGRADES.filter((upgrade) => (upgradeLevels[upgrade.id] || 0) > 0);
     $('buildCardCount').textContent = cards.reduce((sum, upgrade) => sum + upgradeLevels[upgrade.id], 0);
     $('buildCards').innerHTML = cards.length ? cards.map((upgrade) => `<div class="build-card-item" style="--card-color:${upgrade.color}"><b>${upgrade.icon}</b><strong>${upgrade.name} · Lv.${upgradeLevels[upgrade.id]}</strong><small>${upgrade.desc}</small></div>`).join('') : '<div class="build-empty">还没有卡牌，完成房间后选择一项强化。</div>';
     $('buildModal').classList.remove('hidden');
@@ -2685,7 +2709,7 @@
     }
   }
 
-  function startGame() {
+  function startGame(endlessMode = false) {
     initAudio();
     collapseFloatMenu();
     document.querySelector('.app').classList.remove('menu-mode');
@@ -2705,14 +2729,14 @@
     $('specialScreen').classList.add('hidden');
     $('stageFrame').classList.add('playing');
     state = 'playing';
-    resetGame();
+    resetGame(endlessMode);
     requestAnimationFrame(applyButtonLayout);
-    $('gameStatus').textContent = '战斗进行中 · 保持移动';
+    $('gameStatus').textContent = endlessMode ? '无尽模式 · 怪物持续变强' : '战斗进行中 · 保持移动';
   }
 
   function showBanner() {
     const token = ++bannerToken;
-    $('bannerDepth').textContent = `${chapter}-${String(room).padStart(2, '0')}`;
+    $('bannerDepth').textContent = endless ? `∞${endlessCycle + 1}-${chapter}-${String(room).padStart(2, '0')}` : `${chapter}-${String(room).padStart(2, '0')}`;
     $('bannerName').textContent = ROOMS[room - 1].name;
     const banner = $('roomBanner');
     banner.classList.remove('hidden');
@@ -2763,6 +2787,8 @@
     $('coinCount').textContent = coins;
     $('hudKillCount').textContent = kills;
     $('hudCoinCount').textContent = coins;
+    $('hudEndless').classList.toggle('hidden', !endless);
+    $('hudEndlessCycle').textContent = endlessCycle;
     $('roomNumber').textContent = String(room).padStart(2, '0');
     $('roomName').textContent = theme.name;
     document.querySelector('.room-label small').textContent = `当前${theme.label}`;
@@ -2774,7 +2800,7 @@
     $('modifierDesc').textContent = roomEvent?.desc || theme.desc;
     document.querySelector('.modifier-core').style.color = roomEvent?.color || theme.accent;
     $('depthProgress').style.width = `${room / ROOMS.length * 100}%`;
-    $('depthText').textContent = `${chapter} · ${room} / ${ROOMS.length}`;
+    $('depthText').textContent = endless ? `∞${endlessCycle + 1} · ${chapter}-${room}` : `${chapter} · ${room} / ${ROOMS.length}`;
     $('enemyCount').textContent = enemies.length + spawnQueue.length;
     $('enemyTotal').textContent = enemyTotal;
     const boss = enemies.find((enemy) => isBossType(enemy.type) && !enemy.dead);
@@ -5324,10 +5350,11 @@
   $('hudWeapon0').addEventListener('click', () => switchToWeapon(0));
   $('hudWeapon1').addEventListener('click', () => switchToWeapon(1));
 
-  $('startBtn').addEventListener('click', startGame);
+  $('startBtn').addEventListener('click', () => startGame(false));
+  $('endlessBtn').addEventListener('click', () => startGame(true));
   $('continueBtn').addEventListener('click', continueGame);
   $('saveExitBtn').addEventListener('click', returnToMenu);
-  $('againBtn').addEventListener('click', startGame);
+  $('againBtn').addEventListener('click', () => startGame(endless));
   $('historyBtn').addEventListener('click', openHistory);
   $('endHistoryBtn').addEventListener('click', openHistory);
   $('closeHistory').addEventListener('click', closeHistory);
@@ -5344,7 +5371,7 @@
   $('drawerBackdrop').addEventListener('click', closeDashboard);
   $('pauseBtn').addEventListener('click', togglePause);
   $('resumeBtn').addEventListener('click', togglePause);
-  $('restartBtn').addEventListener('click', startGame);
+  $('restartBtn').addEventListener('click', () => startGame(endless));
   function syncSoundButtons() {
     for (const id of ['soundBtn', 'floatSoundBtn']) {
       $(id).classList.toggle('muted', muted);
