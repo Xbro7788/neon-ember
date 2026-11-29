@@ -59,6 +59,9 @@
   let pendingChapterAdvance = false;
   let endless = false;
   let endlessCycle = 0;
+  let trial = false;
+  let trialWave = 0;
+  let trialWaveCleared = false;
   const ROOM_LAYOUTS = [
     { id: 'pillars', label: '柱子阵' }, { id: 'cross', label: '十字回廊' }, { id: 'ring', label: '环形祭坛' },
     { id: 'lanes', label: '三通道' }, { id: 'islands', label: '废墟群岛' }, { id: 'maze', label: '错位迷宫' },
@@ -114,9 +117,9 @@
   ];
 
   const ENDLESS_UPGRADES = [
-    { id: 'endlessDamage', name: '无尽过载', icon: '✦', desc: '无尽模式专属：攻击力永久提升 15%。', rarity: '无尽', color: '#c69aff', weight: 10, max: 99, apply: (p) => p.damage *= 1.15 },
-    { id: 'endlessVitality', name: '星骸容器', icon: '♥', desc: '无尽模式专属：最大生命提升 20，并恢复 20 点。', rarity: '无尽', color: '#ff7aa8', weight: 10, max: 99, apply: (p) => { p.maxHp += 20; p.hp = Math.min(p.maxHp, p.hp + 20); } },
-    { id: 'endlessHaste', name: '超频回路', icon: '≋', desc: '无尽模式专属：射速永久提升 12%。', rarity: '无尽', color: '#65e3b1', weight: 10, max: 99, apply: (p) => p.fireRate *= 1.12 }
+    { id: 'endlessDamage', name: '无尽过载', icon: '✦', desc: '试炼/无尽专属：攻击力永久提升 15%。', rarity: '无尽', color: '#c69aff', weight: 10, max: 99, apply: (p) => p.damage *= 1.15 },
+    { id: 'endlessVitality', name: '星骸容器', icon: '♥', desc: '试炼/无尽专属：最大生命提升 20，并恢复 20 点。', rarity: '无尽', color: '#ff7aa8', weight: 10, max: 99, apply: (p) => { p.maxHp += 20; p.hp = Math.min(p.maxHp, p.hp + 20); } },
+    { id: 'endlessHaste', name: '超频回路', icon: '≋', desc: '试炼/无尽专属：射速永久提升 12%。', rarity: '无尽', color: '#65e3b1', weight: 10, max: 99, apply: (p) => p.fireRate *= 1.12 }
   ];
   const ALL_UPGRADES = [...UPGRADES, ...ENDLESS_UPGRADES];
 
@@ -341,13 +344,13 @@
     const save = readRunSave();
     const valid = save && Number.isInteger(save.chapter) && Number.isInteger(save.room) && save.player;
     $('continueBtn').classList.toggle('hidden', !valid);
-    if (valid) $('continueSummary').textContent = `${save.endless ? `无尽第 ${(save.endlessCycle || 0) + 1} 轮` : `第 ${save.chapter} 章`} · 房间 ${save.room} · ${Math.ceil(save.player.hp || 0)} HP`;
+    if (valid) $('continueSummary').textContent = `${save.trial ? `试炼走廊 · 第 ${save.trialWave || 1} 波` : save.endless ? `无尽第 ${(save.endlessCycle || 0) + 1} 轮` : `第 ${save.chapter} 章`} · 房间 ${save.room} · ${Math.ceil(save.player.hp || 0)} HP`;
   }
 
   function saveGame() {
     if (state !== 'playing' && state !== 'paused') return;
     const data = {
-      version: 3, chapter, room, seed, kills, coins, score, runTime, upgradeCount, endless, endlessCycle,
+      version: 4, chapter, room, seed, kills, coins, score, runTime, upgradeCount, endless, endlessCycle, trial, trialWave,
       upgradeLevels: { ...upgradeLevels },
       metrics: currentRunMetrics,
       player: { ...player, weapons: [...player.weapons], weaponQualities: [...(player.weaponQualities || ['common', 'common'])], dashTimer: 0, meleeTimer: 0, invuln: 0 }
@@ -367,7 +370,10 @@
     chapter = clamp(save.chapter, 1, ROOM_CHAPTERS.length);
     endless = Boolean(save.endless);
     endlessCycle = Math.max(0, Number(save.endlessCycle) || 0);
-    ROOMS = ROOM_CHAPTERS[chapter - 1];
+    trial = Boolean(save.trial);
+    trialWave = Math.max(0, Number(save.trialWave) || 0);
+    trialWaveCleared = false;
+    ROOMS = trial ? [{ ...BASE_ROOMS[0], name: '试炼走廊', label: '试炼', modifier: '无尽波次', desc: '单一场景连续刷怪，每 3 波获得一次强化。', floor: '#171322', tile: '#231c33', accent: '#c69aff', style: 'trial' }] : ROOM_CHAPTERS[chapter - 1];
     room = clamp(save.room, 1, ROOMS.length);
     seed = Number.isFinite(save.seed) ? save.seed : Math.floor(Math.random() * 999999);
     kills = save.kills || 0;
@@ -608,13 +614,16 @@
     }
   }
 
-  function resetGame(endlessMode = false) {
+  function resetGame(mode = 'campaign') {
     seed = Math.floor(Math.random() * 999999);
     chapter = 1;
     pendingChapterAdvance = false;
-    endless = Boolean(endlessMode);
+    endless = mode === 'endless';
+    trial = mode === 'trial';
     endlessCycle = 0;
-    ROOMS = ROOM_CHAPTERS[0];
+    trialWave = 0;
+    trialWaveCleared = false;
+    ROOMS = trial ? [{ ...BASE_ROOMS[0], name: '试炼走廊', label: '试炼', modifier: '无尽波次', desc: '单一场景连续刷怪，每 3 波获得一次强化。', floor: '#171322', tile: '#231c33', accent: '#c69aff', style: 'trial' }] : ROOM_CHAPTERS[0];
     buildMap();
     room = 1;
     wave = 1;
@@ -649,14 +658,14 @@
     touch.y = 0;
     $('eventLog').innerHTML = '';
     $('seedLabel').textContent = String(seed).padStart(6, '0');
-    addLog(endless ? '无尽模式已接入 · 怪物将持续变强' : '冒险者信号已接入');
+    addLog(trial ? '试炼走廊已接入 · 每 3 波获得强化' : endless ? '无尽模式已接入 · 怪物将持续变强' : '冒险者信号已接入');
     startRoom();
   }
 
   function startRoom() {
     const theme = ROOMS[room - 1];
     roomType = theme.type;
-    roomLayout = roomType === 'boss' ? 'fortress' : ROOM_LAYOUTS[Math.floor(hash(room, chapter) * ROOM_LAYOUTS.length)].id;
+    roomLayout = trial ? 'open' : roomType === 'boss' ? 'fortress' : ROOM_LAYOUTS[Math.floor(hash(room, chapter) * ROOM_LAYOUTS.length)].id;
     roomCleared = false;
     exitOpen = false;
     interactionUsed = false;
@@ -664,7 +673,7 @@
     activeSpecial = null;
     roomEvent = COMBAT_ROOM_TYPES.has(roomType) ? rollRoomEvent() : null;
     eventTimer = random(4, 7);
-    if (COMBAT_ROOM_TYPES.has(roomType)) setExitPosition();
+    if (COMBAT_ROOM_TYPES.has(roomType) && !trial) setExitPosition();
     enemies = [];
     bullets = [];
     enemyBullets = [];
@@ -678,7 +687,8 @@
     spawnQueue = [];
     wave = 1;
     wavePending = 0;
-    totalWaves = theme.waves + (endless && roomType !== 'boss' ? Math.min(2, endlessCycle) : 0);
+    totalWaves = trial ? 999999 : theme.waves + (endless && roomType !== 'boss' ? Math.min(2, endlessCycle) : 0);
+    if (trial) trialWave = wave;
     enemyTotal = 0;
     enemySpawned = 0;
     hazardTimer = 3.5;
@@ -800,8 +810,10 @@
   }
 
   function makeEnemy(type, x, y) {
-    const endlessScale = endless ? 1 + endlessCycle * 0.55 + (room - 1) * 0.06 : 1;
-    const hpScale = (1 + (room - 1) * 0.14 + (chapter - 1) * 0.38) * endlessScale;
+    const trialLevel = Math.max(0, wave - 1);
+    const endlessScale = endless ? 1 + endlessCycle * 1.25 + (room - 1) * 0.2 + Math.floor((room - 1) / 3) * 0.3 : 1;
+    const trialScale = trial ? 1 + trialLevel * 0.24 + Math.floor(trialLevel / 5) * 0.45 : 1;
+    const hpScale = (1 + (room - 1) * 0.14 + (chapter - 1) * 0.38) * endlessScale * trialScale;
     const definitions = {
       slime: { r: 17, hp: 38, speed: 83, damage: 10, color: '#80d45e' },
       bat: { r: 14, hp: 29, speed: 135, damage: 8, color: '#b38aff' },
@@ -823,13 +835,15 @@
       boss3: { r: 58, hp: 3400, speed: 66, damage: 36, color: '#ffc36b' }
     };
     const def = definitions[type];
-    const elite = roomType === 'elite' || (roomEvent?.id === 'veteran' && Math.random() < 0.38);
+    const elite = roomType === 'elite' || (roomEvent?.id === 'veteran' && Math.random() < 0.38) || (endless && Math.random() < Math.min(0.38, endlessCycle * 0.07 + room * 0.018)) || (trial && Math.random() < Math.min(0.42, wave * 0.025));
     const maxHp = Math.round(def.hp * hpScale * (elite && !isBossType(type) ? 1.28 : 1));
-    const endlessSpeed = endless ? 1 + Math.min(0.5, endlessCycle * 0.07 + (room - 1) * 0.012) : 1;
-    const endlessDamage = endless ? 1 + endlessCycle * 0.16 + (room - 1) * 0.025 : 1;
+    const endlessSpeed = endless ? 1 + Math.min(0.75, endlessCycle * 0.12 + (room - 1) * 0.025) : 1;
+    const endlessDamage = endless ? 1 + endlessCycle * 0.32 + (room - 1) * 0.055 : 1;
+    const trialSpeed = trial ? 1 + Math.min(0.65, trialLevel * 0.022) : 1;
+    const trialDamage = trial ? 1 + trialLevel * 0.075 : 1;
     return {
       id: Math.random(), type, x, y, r: def.r, hp: maxHp, maxHp,
-      speed: def.speed * endlessSpeed * (room === 2 ? 1.15 : 1) * (elite ? 1.08 : 1), damage: def.damage * endlessDamage * (elite ? 1.15 : 1),
+      speed: def.speed * endlessSpeed * trialSpeed * (room === 2 ? 1.15 : 1) * (elite ? 1.08 : 1), damage: def.damage * endlessDamage * trialDamage * (elite ? 1.15 : 1),
       color: def.color, angle: 0, attackTimer: random(0.5, 1.8),
       chargeTimer: random(1.2, 2.8), chargeState: 'idle', chargeTime: 0,
       chargeX: 0, chargeY: 0, hitFlash: 0, spawnTime: 0.55, muzzle: 0,
@@ -855,11 +869,26 @@
 
   function spawnWave() {
     const queue = [];
+    if (trial) {
+      const pool = ['slime', 'bat', 'gunner', 'charger', 'spitter', 'assassin', 'orbiter', 'laserDrone', 'sparkCrawler', 'phaseWraith', 'hexMage', 'sunFin', 'cometImp'];
+      const count = Math.min(42, 5 + Math.floor(wave * 1.45));
+      for (let i = 0; i < count; i++) queue.push(choice(pool));
+      if (wave % 5 === 0) {
+        queue.push(wave % 15 === 0 ? 'boss3' : wave % 10 === 0 ? 'boss2' : 'boss');
+        currentRunMetrics.bossEncounters = (currentRunMetrics.bossEncounters || 0) + 1;
+      }
+      spawnQueue = queue;
+      enemyTotal += queue.length;
+      spawnTimer = Math.max(0.16, 0.34 - wave * 0.004);
+      wavePending = 0;
+      updateUI();
+      return;
+    }
     if (roomType === 'boss') {
       currentRunMetrics.bossEncounters = (currentRunMetrics.bossEncounters || 0) + 1;
       queue.push(chapter === 1 ? 'boss' : chapter === 2 ? 'boss2' : 'boss3');
     } else {
-      const count = 4 + Math.ceil(room * 1.15) + (roomType === 'elite' ? 2 : 0) + Math.floor(Math.random() * 2) + (endless ? Math.min(10, endlessCycle * 2) : 0);
+      const count = 4 + Math.ceil(room * 1.15) + (roomType === 'elite' ? 2 : 0) + Math.floor(Math.random() * 2) + (endless ? Math.min(18, endlessCycle * 3 + Math.floor(room / 2)) : 0);
       const themed = chapter === 1 ? ['laserDrone', 'sparkCrawler'] : chapter === 2 ? ['phaseWraith', 'hexMage'] : ['sunFin', 'cometImp'];
       const pool = room === 1 ? ['slime', 'slime', 'bat', themed[0]]
         : room === 2 ? ['slime', 'bat', 'gunner', 'spitter', themed[0], themed[1]]
@@ -874,6 +903,18 @@
     spawnTimer = 0.35;
     wavePending = 0;
     updateUI();
+  }
+
+  function advanceTrialWave() {
+    wave++;
+    trialWave = wave;
+    trialWaveCleared = false;
+    spawnWave();
+    toast(`试炼第 ${wave} 波 · 怪物强度提升`);
+    $('gameStatus').textContent = `试炼第 ${wave} 波 · 击败全部敌人`;
+    addLog(`试炼走廊进入第 ${wave} 波`);
+    updateUI();
+    saveGame();
   }
 
   function update(dt) {
@@ -917,7 +958,28 @@
     updateClouds(dt);
     updateRoomEvent(dt);
 
-    if (COMBAT_ROOM_TYPES.has(roomType) && !roomCleared) {
+    if (trial && !trialWaveCleared) {
+      if (!enemies.length && !spawnQueue.length && wavePending <= 0) wavePending = 1.0;
+      if (wavePending > 0) {
+        wavePending -= dt;
+        if (wavePending <= 0) {
+          trialWaveCleared = true;
+          currentRunMetrics.roomsCleared++;
+          score += 180 * wave;
+          earnCoins(4 + wave);
+          player.hp = Math.min(player.maxHp, player.hp + player.maxHp * 0.06);
+          if (wave % 3 === 0) {
+            state = 'upgrade';
+            mouse.down = false;
+            touch.firing = false;
+            $('gameStatus').textContent = `试炼第 ${wave} 波完成 · 选择强化`;
+            showUpgrades();
+          } else {
+            advanceTrialWave();
+          }
+        }
+      }
+    } else if (COMBAT_ROOM_TYPES.has(roomType) && !roomCleared) {
       if (!enemies.length && !spawnQueue.length && wavePending <= 0) wavePending = 1.15;
       if (wavePending > 0) {
         wavePending -= dt;
@@ -2602,9 +2664,19 @@
   }
 
   function finishRoom() {
-    state = 'upgrade';
     mouse.down = false;
     touch.firing = false;
+    if (endless && currentRunMetrics.roomsCleared % 2 === 1) {
+      const healed = Math.round(player.maxHp * 0.1);
+      player.hp = Math.min(player.maxHp, player.hp + healed);
+      room++;
+      state = 'playing';
+      toast(`余烬补给 · 恢复 ${healed} HP · 下次房间获得强化`);
+      addLog('无尽模式跳过本次强化，获得生命补给');
+      startRoom();
+      return;
+    }
+    state = 'upgrade';
     $('gameStatus').textContent = '房间已完成 · 选择一项强化';
     showUpgrades();
   }
@@ -2694,7 +2766,7 @@
   }
 
   function showUpgrades() {
-    const available = (endless ? ALL_UPGRADES : UPGRADES).filter((upgrade) => (upgradeLevels[upgrade.id] || 0) < upgrade.max);
+    const available = ((endless || trial) ? ALL_UPGRADES : UPGRADES).filter((upgrade) => (upgradeLevels[upgrade.id] || 0) < upgrade.max);
     const pool = [];
     for (const upgrade of available) {
       for (let i = 0; i < upgrade.weight; i++) pool.push(upgrade);
@@ -2717,9 +2789,9 @@
       button.addEventListener('click', () => selectUpgrade(index));
       container.appendChild(button);
     });
-    $('upgradeTitle').textContent = pendingChapterAdvance ? '章节核心已击破' : '余烬回应了你';
-    $('upgradeSubtitle').textContent = pendingChapterAdvance ? '选择一项突破奖励，随后进入全新的遗迹章节。' : '选择一项强化，继续向遗迹深处前进。';
-    document.querySelector('#upgradeScreen .eyebrow').textContent = pendingChapterAdvance ? 'CHAPTER CLEARED' : 'ROOM CLEARED';
+    $('upgradeTitle').textContent = trial ? `试炼第 ${wave} 波完成` : pendingChapterAdvance ? '章节核心已击破' : '余烬回应了你';
+    $('upgradeSubtitle').textContent = trial ? '选择一项强化，下一波怪物将继续成长。' : pendingChapterAdvance ? '选择一项突破奖励，随后进入全新的遗迹章节。' : endless ? '选择一项强化；无尽模式每两间房间获得一次强化。' : '选择一项强化，继续向遗迹深处前进。';
+    document.querySelector('#upgradeScreen .eyebrow').textContent = trial ? 'TRIAL WAVE CLEARED' : pendingChapterAdvance ? 'CHAPTER CLEARED' : 'ROOM CLEARED';
     $('upgradeScreen').classList.remove('hidden');
     updateUI();
   }
@@ -2732,6 +2804,13 @@
     state = 'playing';
     $('upgradeScreen').classList.add('hidden');
     $('chapterScreen').classList.add('hidden');
+    if (trial) {
+      sound('upgrade');
+      toast(`已安装「${upgrade.name}」 · 进入第 ${wave + 1} 波`);
+      addLog(`试炼强化：${upgrade.name}`);
+      advanceTrialWave();
+      return;
+    }
     if (pendingChapterAdvance) {
       if (chapter >= ROOM_CHAPTERS.length && endless) {
         endlessCycle++;
@@ -2767,7 +2846,7 @@
       id: currentRunMetrics.runId,
       startedAt: currentRunMetrics.startedAt,
       endedAt: new Date().toISOString(),
-      victory, mode: endless ? 'endless' : 'campaign', endlessCycle, chapter, room, score, kills, runTime,
+      victory, mode: trial ? 'trial' : endless ? 'endless' : 'campaign', endlessCycle, trialWave, chapter, room, score, kills, runTime,
       weapons: player.weapons.map((id, index) => ({ id, name: WEAPONS[id]?.name || id, quality: getWeaponRarity(index) })),
       metrics: { ...currentRunMetrics, events: currentRunMetrics.events.slice(-150) }
     };
@@ -2810,7 +2889,7 @@
     }
     const metrics = record.metrics || {};
     const rows = [
-      ['结果', `${record.mode === 'endless' ? `无尽第 ${(record.endlessCycle || 0) + 1} 轮` : record.victory ? '通关' : '失败'}`],
+      ['结果', `${record.mode === 'trial' ? `试炼第 ${record.trialWave || 1} 波` : record.mode === 'endless' ? `无尽第 ${(record.endlessCycle || 0) + 1} 轮` : record.victory ? '通关' : '失败'}`],
       ['章节 / 房间', `${record.chapter} · ${record.room}`],
       ['得分', record.score.toLocaleString()],
       ['击杀', record.kills],
@@ -2846,7 +2925,7 @@
     history.forEach((record) => {
       const button = document.createElement('button');
       button.className = `history-run${record.id === selectedHistoryId ? ' active' : ''}`;
-      button.innerHTML = `<b>${record.mode === 'endless' ? `无尽 ${(record.endlessCycle || 0) + 1} 轮` : record.victory ? '通关' : '失败'} · ${record.score.toLocaleString()} 分</b><small>${new Date(record.endedAt).toLocaleString()} · ${record.chapter}-${record.room} · ${formatTime(record.runTime)}</small>`;
+      button.innerHTML = `<b>${record.mode === 'trial' ? `试炼 ${record.trialWave || 1} 波` : record.mode === 'endless' ? `无尽 ${(record.endlessCycle || 0) + 1} 轮` : record.victory ? '通关' : '失败'} · ${record.score.toLocaleString()} 分</b><small>${new Date(record.endedAt).toLocaleString()} · ${record.chapter}-${record.room} · ${formatTime(record.runTime)}</small>`;
       button.addEventListener('click', () => {
         selectedHistoryId = record.id;
         renderHistory();
@@ -2867,8 +2946,8 @@
       mime = 'application/json';
       extension = 'json';
     } else {
-      const header = ['id', 'startedAt', 'endedAt', 'mode', 'endlessCycle', 'victory', 'chapter', 'room', 'score', 'kills', 'runTime', 'damageDealt', 'damageTaken', 'shotsFired', 'shotsHit', 'accuracy', 'dps', 'roomsCleared', 'bossesDefeated', 'coinsEarned', 'coinsSpent', 'lastDamageSource'];
-      const rows = history.map((record) => [record.id, record.startedAt, record.endedAt, record.mode || 'campaign', record.endlessCycle || 0, record.victory ? 1 : 0, record.chapter, record.room, record.score, record.kills, record.runTime, record.metrics?.damageDealt || 0, record.metrics?.damageTaken || 0, record.metrics?.shotsFired || 0, record.metrics?.shotsHit || 0, runAccuracy(record).toFixed(2), runDps(record).toFixed(2), record.metrics?.roomsCleared || 0, record.metrics?.bossesDefeated || 0, record.metrics?.coinsEarned || 0, record.metrics?.coinsSpent || 0, record.metrics?.lastDamageSource || '']);
+      const header = ['id', 'startedAt', 'endedAt', 'mode', 'endlessCycle', 'trialWave', 'victory', 'chapter', 'room', 'score', 'kills', 'runTime', 'damageDealt', 'damageTaken', 'shotsFired', 'shotsHit', 'accuracy', 'dps', 'roomsCleared', 'bossesDefeated', 'coinsEarned', 'coinsSpent', 'lastDamageSource'];
+      const rows = history.map((record) => [record.id, record.startedAt, record.endedAt, record.mode || 'campaign', record.endlessCycle || 0, record.trialWave || 0, record.victory ? 1 : 0, record.chapter, record.room, record.score, record.kills, record.runTime, record.metrics?.damageDealt || 0, record.metrics?.damageTaken || 0, record.metrics?.shotsFired || 0, record.metrics?.shotsHit || 0, runAccuracy(record).toFixed(2), runDps(record).toFixed(2), record.metrics?.roomsCleared || 0, record.metrics?.bossesDefeated || 0, record.metrics?.coinsEarned || 0, record.metrics?.coinsSpent || 0, record.metrics?.lastDamageSource || '']);
       const escape = (value) => `"${String(value).replaceAll('"', '""')}"`;
       content = [header, ...rows].map((row) => row.map(escape).join(',')).join('\n');
       mime = 'text/csv';
@@ -3013,7 +3092,11 @@
     }
   }
 
-  function startGame(endlessMode = false) {
+  function currentMode() {
+    return trial ? 'trial' : endless ? 'endless' : 'campaign';
+  }
+
+  function startGame(mode = 'campaign') {
     initAudio();
     collapseFloatMenu();
     document.querySelector('.app').classList.remove('menu-mode');
@@ -3033,14 +3116,14 @@
     $('specialScreen').classList.add('hidden');
     $('stageFrame').classList.add('playing');
     state = 'playing';
-    resetGame(endlessMode);
+    resetGame(mode);
     requestAnimationFrame(applyButtonLayout);
-    $('gameStatus').textContent = endlessMode ? '无尽模式 · 怪物持续变强' : '战斗进行中 · 保持移动';
+    $('gameStatus').textContent = mode === 'trial' ? '试炼走廊 · 每 3 波获得强化' : mode === 'endless' ? '无尽模式 · 怪物持续变强' : '战斗进行中 · 保持移动';
   }
 
   function showBanner() {
     const token = ++bannerToken;
-    $('bannerDepth').textContent = endless ? `∞${endlessCycle + 1}-${chapter}-${String(room).padStart(2, '0')}` : `${chapter}-${String(room).padStart(2, '0')}`;
+    $('bannerDepth').textContent = trial ? `TRIAL-${String(wave).padStart(2, '0')}` : endless ? `∞${endlessCycle + 1}-${chapter}-${String(room).padStart(2, '0')}` : `${chapter}-${String(room).padStart(2, '0')}`;
     $('bannerName').textContent = ROOMS[room - 1].name;
     const banner = $('roomBanner');
     banner.classList.remove('hidden');
@@ -3093,10 +3176,13 @@
     $('hudCoinCount').textContent = coins;
     $('hudEndless').classList.toggle('hidden', !endless);
     $('hudEndlessCycle').textContent = endlessCycle;
+    $('hudTrial').classList.toggle('hidden', !trial);
+    $('hudTrialWave').textContent = wave;
     $('roomNumber').textContent = String(room).padStart(2, '0');
     $('roomName').textContent = theme.name;
     document.querySelector('.room-label small').textContent = `当前${theme.label}`;
     $('waveText').textContent = state === 'menu' ? '等待出发'
+      : trial ? `TRIAL WAVE ${String(wave).padStart(2, '0')}`
       : exitOpen ? 'EXIT OPEN'
       : COMBAT_ROOM_TYPES.has(roomType) ? `WAVE ${String(wave).padStart(2, '0')} / ${String(totalWaves).padStart(2, '0')}`
       : theme.label.toUpperCase();
@@ -3104,18 +3190,19 @@
     $('modifierDesc').textContent = roomEvent?.desc || theme.desc;
     document.querySelector('.modifier-core').style.color = roomEvent?.color || theme.accent;
     $('depthProgress').style.width = `${room / ROOMS.length * 100}%`;
-    $('depthText').textContent = endless ? `∞${endlessCycle + 1} · ${chapter}-${room}` : `${chapter} · ${room} / ${ROOMS.length}`;
+    $('depthText').textContent = trial ? `试炼 · 第 ${wave} 波` : endless ? `∞${endlessCycle + 1} · ${chapter}-${room}` : `${chapter} · ${room} / ${ROOMS.length}`;
     $('enemyCount').textContent = enemies.length + spawnQueue.length;
     $('enemyTotal').textContent = enemyTotal;
     const boss = enemies.find((enemy) => isBossType(enemy.type) && !enemy.dead);
     $('bossHealth').classList.toggle('hidden', !boss);
     if (boss) {
       $('bossHealthBar').style.width = `${clamp(boss.hp / boss.maxHp * 100, 0, 100)}%`;
-      $('bossName').textContent = ROOMS[room - 1].name;
+      $('bossName').textContent = trial ? ({ boss: '棱镜守卫', boss2: '虚空棱镜', boss3: '星蚀守望者' }[boss.type] || '试炼 Boss') : ROOMS[room - 1].name;
       const phaseName = boss.type === 'boss' ? (boss.hp < boss.maxHp * 0.5 ? 'PHASE 2 · BREAKER' : 'PHASE 1 · SENTINEL') : boss.type === 'boss2' ? (boss.hp < boss.maxHp * 0.5 ? 'PHASE 2 · ECLIPSE' : 'PHASE 1 · VOID') : (boss.hp < boss.maxHp * 0.5 ? 'PHASE 2 · SUPERNOVA' : 'PHASE 1 · SOLAR');
       $('bossPhase').textContent = phaseName;
     }
-    $('objectiveText').textContent = exitOpen ? '前往房间内的发光传送门'
+    $('objectiveText').textContent = trial ? `击败第 ${wave} 波全部敌人`
+      : exitOpen ? '前往房间内的发光传送门'
       : roomType === 'treasure' ? '靠近古老宝箱，获取随机强化'
       : SPECIAL_ROOM_TYPES.has(roomType) ? '靠近特殊设施，选择玩法或交易'
       : roomType === 'rest' ? '靠近篝火，恢复生命并获取强化'
@@ -3237,6 +3324,29 @@
         ctx.fillRect(x + 10, y + 2, 2, 7);
         ctx.fillRect(x + 5, y + 7, 8, 2);
       }
+    }
+    if (theme.style === 'trial') {
+      ctx.save();
+      ctx.globalAlpha = 0.13;
+      ctx.strokeStyle = theme.accent;
+      ctx.lineWidth = 2;
+      for (let lane = 0; lane < 5; lane++) {
+        ctx.beginPath();
+        ctx.moveTo(80 + lane * 200, 24);
+        ctx.lineTo(80 + lane * 200, H - 24);
+        ctx.stroke();
+      }
+      ctx.setLineDash([12, 18]);
+      ctx.beginPath(); ctx.ellipse(W / 2, H / 2, 310, 175, 0, 0, TAU); ctx.stroke();
+      ctx.setLineDash([]);
+      for (let i = 0; i < 18; i++) {
+        const x = hash(i, 41) * W;
+        const y = hash(i, 73) * H;
+        ctx.fillStyle = i % 3 ? '#c69aff' : '#ffc36b';
+        ctx.globalAlpha = 0.18 + Math.sin(elapsed * 3 + i) * 0.08;
+        ctx.fillRect(Math.round(x), Math.round(y), 3, 3);
+      }
+      ctx.restore();
     }
     if (theme.style === 'astral') {
       ctx.save();
@@ -5756,11 +5866,12 @@
   $('hudWeapon0').addEventListener('click', () => switchToWeapon(0));
   $('hudWeapon1').addEventListener('click', () => switchToWeapon(1));
 
-  $('startBtn').addEventListener('click', () => startGame(false));
-  $('endlessBtn').addEventListener('click', () => startGame(true));
+  $('startBtn').addEventListener('click', () => startGame('campaign'));
+  $('endlessBtn').addEventListener('click', () => startGame('endless'));
+  $('trialBtn').addEventListener('click', () => startGame('trial'));
   $('continueBtn').addEventListener('click', continueGame);
   $('saveExitBtn').addEventListener('click', returnToMenu);
-  $('againBtn').addEventListener('click', () => startGame(endless));
+  $('againBtn').addEventListener('click', () => startGame(currentMode()));
   $('historyBtn').addEventListener('click', openHistory);
   $('endHistoryBtn').addEventListener('click', openHistory);
   $('closeHistory').addEventListener('click', closeHistory);
@@ -5777,7 +5888,7 @@
   $('drawerBackdrop').addEventListener('click', closeDashboard);
   $('pauseBtn').addEventListener('click', togglePause);
   $('resumeBtn').addEventListener('click', togglePause);
-  $('restartBtn').addEventListener('click', () => startGame(endless));
+  $('restartBtn').addEventListener('click', () => startGame(currentMode()));
   function syncSoundButtons() {
     for (const id of ['soundBtn', 'floatSoundBtn']) {
       $(id).classList.toggle('muted', muted);
