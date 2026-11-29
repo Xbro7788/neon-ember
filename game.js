@@ -183,7 +183,13 @@
   let fpsFrames = 0;
   let upgradeCount = 0;
   let audioContext = null;
+  let masterGain = null;
+  let compressor = null;
+  let noiseBuffer = null;
+  const lastSoundAt = Object.create(null);
   let muted = false;
+  let autoFire = false;
+  try { autoFire = localStorage.getItem('neonEmberAutoFireV1') === '1'; } catch (_) {}
   let dashboardPausedGame = false;
   let selectedHistoryId = null;
   const SAVE_STORAGE_KEY = 'neonEmberRunSaveV1';
@@ -244,6 +250,7 @@
       meleeRadius: 104, meleeEcho: 0, switchBoost: 0, stepTimer: 0,
       moveX: 0, moveY: 0, landingTimer: 0, switchPose: 0,
       chargeTimer: 0, charging: false, burstQueue: [],
+      autoAimTimer: 0, autoTargetId: null,
       moving: false, hitFlash: 0
     };
   }
@@ -473,41 +480,132 @@
       : { x: 66, y: H / 2 };
   }
 
+  const WEAPON_SOUNDS = {
+    pulse: { tone: [240, 72, .085, 'square', .075], noise: [.07, .07, 'lowpass', 1800, 500] },
+    scatter: { tone: [130, 42, .16, 'sawtooth', .11], noise: [.16, .14, 'lowpass', 1300, 180] },
+    smg: { tone: [310, 110, .055, 'square', .05], noise: [.05, .055, 'bandpass', 2200, 900] },
+    rail: { tone: [920, 120, .2, 'sawtooth', .1], noise: [.18, .12, 'highpass', 1700, 500] },
+    revolver: { tone: [190, 48, .13, 'square', .1], noise: [.12, .12, 'lowpass', 1600, 260] },
+    crossbow: { tone: [420, 90, .12, 'triangle', .08], noise: [.1, .07, 'bandpass', 2600, 700] },
+    grenade: { tone: [150, 55, .14, 'sine', .1], noise: [.12, .09, 'lowpass', 900, 180] },
+    laser: { tone: [1200, 420, .09, 'sine', .045], noise: [.08, .035, 'highpass', 3200, 1800] },
+    burst: { tone: [210, 65, .07, 'square', .065], noise: [.065, .06, 'lowpass', 1500, 420] },
+    rocket: { tone: [110, 38, .22, 'sawtooth', .12], noise: [.2, .13, 'lowpass', 800, 120] },
+    plasma: { tone: [680, 180, .08, 'sine', .05], noise: [.09, .04, 'bandpass', 2800, 1200] },
+    frost: { tone: [340, 80, .14, 'triangle', .075], noise: [.15, .09, 'highpass', 2600, 800] },
+    carbine: { tone: [280, 72, .075, 'square', .065], noise: [.07, .06, 'bandpass', 1900, 650] },
+    flame: { tone: [90, 55, .09, 'sawtooth', .035], noise: [.11, .055, 'lowpass', 700, 280] },
+    chakram: { tone: [540, 160, .13, 'triangle', .06], noise: [.12, .045, 'bandpass', 3400, 1400] }
+  };
+
   function initAudio() {
     if (!audioContext) {
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
-      if (AudioCtx) audioContext = new AudioCtx();
+      if (!AudioCtx) return;
+      try { audioContext = new AudioCtx({ latencyHint: 'interactive' }); }
+      catch (_) { audioContext = new AudioCtx(); }
+      masterGain = audioContext.createGain();
+      masterGain.gain.value = 0.58;
+      compressor = audioContext.createDynamicsCompressor();
+      compressor.threshold.value = -18;
+      compressor.knee.value = 14;
+      compressor.ratio.value = 4;
+      compressor.attack.value = 0.004;
+      compressor.release.value = 0.18;
+      masterGain.connect(compressor);
+      compressor.connect(audioContext.destination);
+      noiseBuffer = audioContext.createBuffer(1, audioContext.sampleRate, audioContext.sampleRate);
+      const data = noiseBuffer.getChannelData(0);
+      for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
     }
     if (audioContext?.state === 'suspended') audioContext.resume();
   }
 
-  function sound(type) {
-    if (muted || !audioContext) return;
-    const settings = {
-      shoot: [520, 160, 0.045, 'square', 0.018],
-      hit: [180, 90, 0.045, 'square', 0.025],
-      kill: [280, 60, 0.11, 'sawtooth', 0.035],
-      dash: [160, 620, 0.13, 'sine', 0.04],
-      hurt: [130, 45, 0.18, 'sawtooth', 0.05],
-      pickup: [740, 1100, 0.09, 'sine', 0.035],
-      upgrade: [440, 880, 0.25, 'triangle', 0.045],
-      clear: [330, 990, 0.4, 'triangle', 0.045],
-      boss: [90, 42, 0.65, 'sawtooth', 0.06]
-    }[type];
-    if (!settings) return;
-    const [from, to, duration, waveType, volume] = settings;
+  function playTone(from, to, duration, waveType, volume, delay = 0) {
+    if (!audioContext || !masterGain) return;
     const oscillator = audioContext.createOscillator();
     const gain = audioContext.createGain();
-    const now = audioContext.currentTime;
+    const now = audioContext.currentTime + delay;
     oscillator.type = waveType;
-    oscillator.frequency.setValueAtTime(from, now);
+    oscillator.frequency.setValueAtTime(Math.max(1, from), now);
     oscillator.frequency.exponentialRampToValueAtTime(Math.max(1, to), now + duration);
-    gain.gain.setValueAtTime(volume, now);
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.exponentialRampToValueAtTime(Math.max(0.0002, volume), now + 0.004);
     gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
     oscillator.connect(gain);
-    gain.connect(audioContext.destination);
+    gain.connect(masterGain);
     oscillator.start(now);
-    oscillator.stop(now + duration);
+    oscillator.stop(now + duration + 0.02);
+  }
+
+  function playNoise(duration, volume, filterType, frequency, endFrequency, delay = 0) {
+    if (!audioContext || !masterGain || !noiseBuffer) return;
+    const source = audioContext.createBufferSource();
+    const filter = audioContext.createBiquadFilter();
+    const gain = audioContext.createGain();
+    const now = audioContext.currentTime + delay;
+    source.buffer = noiseBuffer;
+    filter.type = filterType;
+    filter.frequency.setValueAtTime(Math.max(20, frequency), now);
+    filter.frequency.exponentialRampToValueAtTime(Math.max(20, endFrequency), now + duration);
+    filter.Q.value = filterType === 'bandpass' ? 1.1 : 0.7;
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.exponentialRampToValueAtTime(Math.max(0.0002, volume), now + 0.003);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+    source.connect(filter);
+    filter.connect(gain);
+    gain.connect(masterGain);
+    source.start(now);
+    source.stop(now + duration + 0.02);
+  }
+
+  function sound(type, variant = '') {
+    if (muted || !audioContext) return;
+    const key = `${type}:${variant}`;
+    const now = audioContext.currentTime;
+    const throttle = { shoot: .022, hit: .038, kill: .065, explosion: .07, boss: .12, melee: .035 }[type] || .025;
+    if (now - (lastSoundAt[key] ?? -10) < throttle) return;
+    lastSoundAt[key] = now;
+    if (type === 'shoot') {
+      const profile = WEAPON_SOUNDS[variant] || WEAPON_SOUNDS.pulse;
+      playTone(...profile.tone);
+      playNoise(...profile.noise);
+    } else if (type === 'melee') {
+      const heavy = variant === 'hammer' || variant === 'scythe';
+      playNoise(heavy ? .18 : .11, heavy ? .11 : .065, 'bandpass', heavy ? 900 : 1900, heavy ? 180 : 600);
+      playTone(heavy ? 120 : 260, heavy ? 42 : 90, heavy ? .16 : .08, 'triangle', heavy ? .09 : .045);
+    } else if (type === 'explosion') {
+      playNoise(.42, .2, 'lowpass', 1100, 90);
+      playTone(95, 28, .38, 'sine', .16);
+      playTone(180, 55, .18, 'sawtooth', .045, .015);
+    } else if (type === 'hit') {
+      playNoise(.045, .045, 'bandpass', 1500, 650);
+      playTone(210, 85, .045, 'triangle', .035);
+    } else if (type === 'kill') {
+      playTone(250, 62, .11, 'triangle', .06);
+      playNoise(.1, .055, 'lowpass', 1200, 220);
+    } else if (type === 'dash') {
+      playNoise(.16, .075, 'bandpass', 600, 2600);
+      playTone(150, 520, .12, 'sine', .035);
+    } else if (type === 'hurt') {
+      playTone(150, 48, .2, 'sawtooth', .08);
+      playNoise(.16, .08, 'lowpass', 700, 140);
+    } else if (type === 'pickup') {
+      playTone(660, 880, .08, 'sine', .05);
+      playTone(990, 1320, .09, 'sine', .035, .055);
+    } else if (type === 'upgrade') {
+      playTone(440, 660, .14, 'triangle', .055);
+      playTone(660, 880, .16, 'triangle', .045, .09);
+      playTone(880, 1320, .2, 'sine', .04, .18);
+    } else if (type === 'clear') {
+      playTone(330, 660, .28, 'triangle', .06);
+      playTone(495, 990, .3, 'triangle', .045, .08);
+      playTone(660, 1320, .34, 'sine', .04, .16);
+    } else if (type === 'boss') {
+      playTone(82, 34, .55, 'sawtooth', .09);
+      playNoise(.5, .09, 'lowpass', 420, 70);
+      playTone(164, 68, .35, 'square', .025, .04);
+    }
   }
 
   function resetGame(endlessMode = false) {
@@ -836,6 +934,50 @@
     }
   }
 
+  function hasLineOfSight(x, y) {
+    const d = distance(player, { x, y });
+    const steps = Math.max(1, Math.ceil(d / 22));
+    for (let i = 1; i < steps; i++) {
+      const t = i / steps;
+      const point = { x: lerp(player.x, x, t), y: lerp(player.y, y, t) };
+      if (hitsObstacle(point, 1) || props.some((prop) => !prop.dead && distance(point, prop) < prop.r * 0.72)) return false;
+    }
+    return true;
+  }
+
+  function findAutoTarget() {
+    let target = null;
+    let nearestDistance = 650;
+    for (const enemy of enemies) {
+      if (enemy.dead || enemy.spawnTime > 0.2) continue;
+      const d = distance(player, enemy);
+      if (d < nearestDistance && hasLineOfSight(enemy.x, enemy.y)) {
+        target = enemy;
+        nearestDistance = d;
+      }
+    }
+    return target;
+  }
+
+  function syncAutoFireUI() {
+    for (const id of ['hudAutoFireBtn', 'floatAutoFireBtn']) {
+      $(id).classList.toggle('active', autoFire);
+      $(id).setAttribute('aria-pressed', String(autoFire));
+      $(id).setAttribute('aria-label', autoFire ? '关闭自动射击' : '开启自动射击');
+    }
+    $('pauseAutoFireBtn').textContent = `自动射击：${autoFire ? '开启' : '关闭'}`;
+  }
+
+  function toggleAutoFire() {
+    autoFire = !autoFire;
+    try { localStorage.setItem('neonEmberAutoFireV1', autoFire ? '1' : '0'); } catch (_) {}
+    player.autoTargetId = null;
+    player.autoAimTimer = 0;
+    syncAutoFireUI();
+    toast(autoFire ? '自动射击已开启 · F 可快速切换' : '自动射击已关闭');
+    sound('upgrade');
+  }
+
   function updatePlayer(dt) {
     let mx = 0;
     let my = 0;
@@ -850,7 +992,21 @@
     player.moveX = mx;
     player.moveY = my;
 
-    if (touch.active && enemies.length) {
+    const manualFiring = mouse.down || touch.firing || keys.has('j');
+    let autoTarget = null;
+    if (autoFire && !manualFiring) {
+      player.autoAimTimer -= dt;
+      if (player.autoAimTimer <= 0) {
+        player.autoAimTimer = 0.08;
+        autoTarget = findAutoTarget();
+        player.autoTargetId = autoTarget?.id || null;
+      } else {
+        autoTarget = enemies.find((enemy) => enemy.id === player.autoTargetId && !enemy.dead) || null;
+      }
+      if (autoTarget) player.angle = Math.atan2(autoTarget.y - player.y, autoTarget.x - player.x);
+      else if (length > 0.08) player.angle = Math.atan2(my, mx);
+      else player.angle = Math.atan2(mouse.y - player.y, mouse.x - player.x);
+    } else if (touch.active && enemies.length) {
       let nearest = enemies[0];
       let nearestDistance = Infinity;
       for (const enemy of enemies) {
@@ -890,12 +1046,13 @@
       }
     }
 
-    const firing = mouse.down || touch.firing || keys.has('j');
+    const firing = manualFiring || Boolean(autoTarget);
     const activeWeapon = getCurrentWeapon();
     if (activeWeapon.charge) {
       if (firing && player.fireTimer <= 0) {
         player.charging = true;
         player.chargeTimer = Math.min(activeWeapon.charge, player.chargeTimer + dt);
+        if (autoTarget && player.chargeTimer >= activeWeapon.charge) releaseCrossbow();
       } else if (!firing && player.charging) {
         releaseCrossbow();
       } else if (player.fireTimer > 0) {
@@ -981,7 +1138,7 @@
       }
       player.fireTimer = 1 / stats.rate;
       player.muzzle = 0.06;
-      sound('shoot');
+      sound('shoot', stats.id);
       return;
     }
     const count = stats.pellets;
@@ -995,7 +1152,7 @@
     player.x -= Math.cos(player.angle) * (stats.pellets > 2 ? 3 : 1.2);
     player.y -= Math.sin(player.angle) * (stats.pellets > 2 ? 3 : 1.2);
     addParticle(player.x + Math.cos(player.angle) * 55, player.y + Math.sin(player.angle) * 55, stats.color, 0.09, 5, Math.cos(player.angle) * 40, Math.sin(player.angle) * 40);
-    sound('shoot');
+    sound('shoot', stats.id);
   }
 
   function releaseCrossbow() {
@@ -1022,7 +1179,7 @@
     player.fireTimer = 1 / stats.rate;
     player.muzzle = 0.08;
     burst(player.x + Math.cos(player.angle) * 45, player.y + Math.sin(player.angle) * 45, '#65e3b1', 8 + Math.floor(ratio * 8), 80);
-    sound('shoot');
+    sound('shoot', stats.id);
   }
 
   function handleFireRelease() {
@@ -1081,7 +1238,7 @@
       player.dashCooldownLeft = Math.max(0, player.dashCooldownLeft - player.meleeEcho);
     }
     burst(player.x + Math.cos(player.angle) * radius * 0.45, player.y + Math.sin(player.angle) * radius * 0.45, '#58e1d2', 12, 90);
-    sound('dash');
+    sound('melee', stats.id);
   }
 
   function updateSpawns(dt) {
@@ -1631,7 +1788,7 @@
     addParticle(x, y, '#fff0b0', 0.22, radius * 0.5, 0, 0);
     if (source === 'barrel') screenShake = Math.max(screenShake, 9);
     else if (source === 'volatile') screenShake = Math.max(screenShake, 2);
-    sound('boss');
+    sound('explosion');
     for (const enemy of enemies) {
       if (enemy.dead) continue;
       const d = distance({ x, y }, enemy);
@@ -2848,6 +3005,7 @@
     }
     $('touchSwitch').textContent = '⇄';
     $('touchSwitch').setAttribute('aria-label', `切换武器 · 当前${weapon.short}`);
+    syncAutoFireUI();
     document.querySelectorAll('.map-node').forEach((node, index) => {
       node.classList.toggle('done', index + 1 < room);
       node.classList.toggle('current', index + 1 === room);
@@ -5264,6 +5422,7 @@
     keys.add(key);
     if (key === ' ' && !event.repeat) dash();
     if (key === 'q' && !event.repeat) switchWeapon();
+    if (key === 'f' && !event.repeat) toggleAutoFire();
     if (key === 'e' && !event.repeat) tryInteract();
     if (key === 'escape' && !event.repeat && !$('historyModal').classList.contains('hidden')) {
       closeHistory();
@@ -5347,6 +5506,9 @@
   $('touchDash').addEventListener('pointerdown', dash);
   $('touchSwitch').addEventListener('pointerdown', switchWeapon);
   $('touchInteract').addEventListener('pointerdown', tryInteract);
+  $('hudAutoFireBtn').addEventListener('click', toggleAutoFire);
+  $('floatAutoFireBtn').addEventListener('click', toggleAutoFire);
+  $('pauseAutoFireBtn').addEventListener('click', toggleAutoFire);
   $('hudWeapon0').addEventListener('click', () => switchToWeapon(0));
   $('hudWeapon1').addEventListener('click', () => switchToWeapon(1));
 
