@@ -62,6 +62,7 @@
   let trial = false;
   let trialWave = 0;
   let trialWaveCleared = false;
+  let trialPrepChoices = 0;
   const ROOM_LAYOUTS = [
     { id: 'pillars', label: '柱子阵' }, { id: 'cross', label: '十字回廊' }, { id: 'ring', label: '环形祭坛' },
     { id: 'lanes', label: '三通道' }, { id: 'islands', label: '废墟群岛' }, { id: 'maze', label: '错位迷宫' },
@@ -348,9 +349,9 @@
   }
 
   function saveGame() {
-    if (state !== 'playing' && state !== 'paused') return;
+    if (state !== 'playing' && state !== 'paused' && !(trial && state === 'upgrade' && trialPrepChoices > 0)) return;
     const data = {
-      version: 4, chapter, room, seed, kills, coins, score, runTime, upgradeCount, endless, endlessCycle, trial, trialWave,
+      version: 4, chapter, room, seed, kills, coins, score, runTime, upgradeCount, endless, endlessCycle, trial, trialWave, trialPrepChoices,
       upgradeLevels: { ...upgradeLevels },
       metrics: currentRunMetrics,
       player: { ...player, weapons: [...player.weapons], weaponQualities: [...(player.weaponQualities || ['common', 'common'])], dashTimer: 0, meleeTimer: 0, invuln: 0 }
@@ -372,6 +373,7 @@
     endlessCycle = Math.max(0, Number(save.endlessCycle) || 0);
     trial = Boolean(save.trial);
     trialWave = Math.max(0, Number(save.trialWave) || 0);
+    trialPrepChoices = Math.max(0, Number(save.trialPrepChoices) || 0);
     trialWaveCleared = false;
     ROOMS = trial ? [{ ...BASE_ROOMS[0], name: '试炼走廊', label: '试炼', modifier: '无尽波次', desc: '单一场景连续刷怪，每 3 波获得一次强化。', floor: '#171322', tile: '#231c33', accent: '#c69aff', style: 'trial' }] : ROOM_CHAPTERS[chapter - 1];
     room = clamp(save.room, 1, ROOMS.length);
@@ -623,6 +625,7 @@
     endlessCycle = 0;
     trialWave = 0;
     trialWaveCleared = false;
+    trialPrepChoices = trial ? 2 : 0;
     ROOMS = trial ? [{ ...BASE_ROOMS[0], name: '试炼走廊', label: '试炼', modifier: '无尽波次', desc: '单一场景连续刷怪，每 3 波获得一次强化。', floor: '#171322', tile: '#231c33', accent: '#c69aff', style: 'trial' }] : ROOM_CHAPTERS[0];
     buildMap();
     room = 1;
@@ -658,7 +661,7 @@
     touch.y = 0;
     $('eventLog').innerHTML = '';
     $('seedLabel').textContent = String(seed).padStart(6, '0');
-    addLog(trial ? '试炼走廊已接入 · 每 3 波获得强化' : endless ? '无尽模式已接入 · 怪物将持续变强' : '冒险者信号已接入');
+    addLog(trial ? '试炼走廊已接入 · 开局两次强化 · 每 3 波继续强化' : endless ? '无尽模式已接入 · 怪物将持续变强' : '冒险者信号已接入');
     startRoom();
   }
 
@@ -685,7 +688,7 @@
     props = [];
     clouds = [];
     spawnQueue = [];
-    wave = 1;
+    wave = trial ? (trialPrepChoices > 0 ? 1 : Math.max(1, trialWave)) : 1;
     wavePending = 0;
     totalWaves = trial ? 999999 : theme.waves + (endless && roomType !== 'boss' ? Math.min(2, endlessCycle) : 0);
     if (trial) trialWave = wave;
@@ -697,7 +700,12 @@
     player.invuln = roomEvent?.id === 'shield' ? 3 : 1.2;
     player.hp = Math.min(player.maxHp, player.hp + 4);
     generateArena();
-    if (COMBAT_ROOM_TYPES.has(roomType)) spawnWave();
+    if (trial && trialPrepChoices > 0) {
+      state = 'upgrade';
+      mouse.down = false;
+      touch.firing = false;
+      showUpgrades();
+    } else if (COMBAT_ROOM_TYPES.has(roomType)) spawnWave();
     showBanner();
     if (roomEvent) setTimeout(() => toast(`随机事件 · ${roomEvent.name}`), 2700);
     addLog(`进入${theme.label}「${theme.name}」 · ${ROOM_LAYOUTS.find((layout) => layout.id === roomLayout)?.label || '随机布局'}`);
@@ -709,7 +717,7 @@
     if (roomType === 'lottery') toast('靠近超级抽奖机，试试手气');
     if (roomType === 'blackmarket') toast('靠近黑商，谨慎交易');
     if (roomType === 'forge') toast('靠近熔星熔炉，投入武器进行重铸');
-    $('gameStatus').textContent = COMBAT_ROOM_TYPES.has(roomType) ? '战斗进行中 · 保持移动' : roomType === 'treasure' ? '探索房间 · 靠近古老宝箱' : SPECIAL_ROOM_TYPES.has(roomType) ? '安全区域 · 选择特殊玩法' : '安全区域 · 靠近篝火休整';
+    $('gameStatus').textContent = trial && trialPrepChoices > 0 ? `试炼准备 · 还可选择 ${trialPrepChoices} 次强化` : COMBAT_ROOM_TYPES.has(roomType) ? '战斗进行中 · 保持移动' : roomType === 'treasure' ? '探索房间 · 靠近古老宝箱' : SPECIAL_ROOM_TYPES.has(roomType) ? '安全区域 · 选择特殊玩法' : '安全区域 · 靠近篝火休整';
     updateUI();
     saveTimer = 0;
     saveGame();
@@ -2789,9 +2797,9 @@
       button.addEventListener('click', () => selectUpgrade(index));
       container.appendChild(button);
     });
-    $('upgradeTitle').textContent = trial ? `试炼第 ${wave} 波完成` : pendingChapterAdvance ? '章节核心已击破' : '余烬回应了你';
-    $('upgradeSubtitle').textContent = trial ? '选择一项强化，下一波怪物将继续成长。' : pendingChapterAdvance ? '选择一项突破奖励，随后进入全新的遗迹章节。' : endless ? '选择一项强化；无尽模式每两间房间获得一次强化。' : '选择一项强化，继续向遗迹深处前进。';
-    document.querySelector('#upgradeScreen .eyebrow').textContent = trial ? 'TRIAL WAVE CLEARED' : pendingChapterAdvance ? 'CHAPTER CLEARED' : 'ROOM CLEARED';
+    $('upgradeTitle').textContent = trial && trialPrepChoices > 0 ? `试炼准备 · ${3 - trialPrepChoices} / 2` : trial ? `试炼第 ${wave} 波完成` : pendingChapterAdvance ? '章节核心已击破' : '余烬回应了你';
+    $('upgradeSubtitle').textContent = trial && trialPrepChoices > 0 ? '开局选择两次强化，然后开始连续刷怪。' : trial ? '选择一项强化，下一波怪物将继续成长。' : pendingChapterAdvance ? '选择一项突破奖励，随后进入全新的遗迹章节。' : endless ? '选择一项强化；无尽模式每两间房间获得一次强化。' : '选择一项强化，继续向遗迹深处前进。';
+    document.querySelector('#upgradeScreen .eyebrow').textContent = trial && trialPrepChoices > 0 ? 'TRIAL PREPARATION' : trial ? 'TRIAL WAVE CLEARED' : pendingChapterAdvance ? 'CHAPTER CLEARED' : 'ROOM CLEARED';
     $('upgradeScreen').classList.remove('hidden');
     updateUI();
   }
@@ -2804,6 +2812,25 @@
     state = 'playing';
     $('upgradeScreen').classList.add('hidden');
     $('chapterScreen').classList.add('hidden');
+    if (trial && trialPrepChoices > 0) {
+      trialPrepChoices--;
+      sound('upgrade');
+      addLog(`试炼准备强化：${upgrade.name}`);
+      if (trialPrepChoices > 0) {
+        state = 'upgrade';
+        toast(`已安装「${upgrade.name}」 · 还可选择 ${trialPrepChoices} 次`);
+        showUpgrades();
+        saveGame();
+      } else {
+        state = 'playing';
+        spawnWave();
+        $('gameStatus').textContent = '试炼第 1 波 · 击败全部敌人';
+        toast('准备完成 · 试炼开始');
+        updateUI();
+        saveGame();
+      }
+      return;
+    }
     if (trial) {
       sound('upgrade');
       toast(`已安装「${upgrade.name}」 · 进入第 ${wave + 1} 波`);
@@ -3118,7 +3145,7 @@
     state = 'playing';
     resetGame(mode);
     requestAnimationFrame(applyButtonLayout);
-    $('gameStatus').textContent = mode === 'trial' ? '试炼走廊 · 每 3 波获得强化' : mode === 'endless' ? '无尽模式 · 怪物持续变强' : '战斗进行中 · 保持移动';
+    $('gameStatus').textContent = mode === 'trial' ? (trialPrepChoices > 0 ? `试炼准备 · 还可选择 ${trialPrepChoices} 次强化` : '试炼走廊 · 每 3 波获得强化') : mode === 'endless' ? '无尽模式 · 怪物持续变强' : '战斗进行中 · 保持移动';
   }
 
   function showBanner() {
