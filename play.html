@@ -95,14 +95,22 @@
             <canvas id="gameCanvas" width="960" height="600" aria-label="霓虹余烬游戏区域"></canvas>
 
             <div class="combat-hud" aria-label="战斗状态">
-              <div class="hud-vitals">
-                <div class="hud-health-label"><span>HP</span><strong><span id="hudHpText">100</span><small> / <span id="hudMaxHpText">100</span></small></strong></div>
-                <div class="hud-health-track"><div id="hudHealthBar"></div><span></span></div>
-                <div class="hud-dash" id="hudDash"><span>↯</span><b id="hudDashText">闪避就绪</b></div>
+              <div class="hud-left-cluster">
+                <div class="hud-top-row">
+                  <button class="hud-profile" id="hudProfileBtn" aria-label="查看已选卡牌与属性"><span class="hud-avatar">烬</span></button>
+                  <div class="hud-vitals">
+                    <div class="hud-health-label"><span>HP</span><strong><span id="hudHpText">100</span><small> / <span id="hudMaxHpText">100</span></small></strong></div>
+                    <div class="hud-health-track"><div id="hudHealthBar"></div><span></span></div>
+                    <div class="hud-dash" id="hudDash"><span>↯</span><b id="hudDashText">闪避就绪</b></div>
+                  </div>
+                </div>
+                <div class="hud-cards" id="hudCards"></div>
               </div>
-              <button class="hud-profile" id="hudProfileBtn" aria-label="查看已选卡牌与属性"><span class="hud-avatar">烬</span><span class="hud-cards" id="hudCards"></span></button>
               <div class="hud-resources"><span class="hud-coin">◆ <b id="hudCoinCount">0</b></span><span class="hud-kill">× <b id="hudKillCount">0</b></span></div>
-              <button class="hud-weapon" id="hudWeaponSwitch" aria-label="切换武器"><span id="hudWeaponIcon">✦</span><span id="hudWeaponName">脉冲步枪</span><kbd>Q</kbd></button>
+              <div class="hud-weapon-dock" aria-label="双武器槽位">
+                <button class="hud-weapon active" id="hudWeapon0" aria-label="切换到武器一"><small>I</small><span id="hudWeaponIcon0">✦</span><b id="hudWeaponName0">脉冲</b></button>
+                <button class="hud-weapon" id="hudWeapon1" aria-label="切换到武器二"><small>II</small><span id="hudWeaponIcon1">†</span><b id="hudWeaponName1">相位刃</b></button>
+              </div>
             </div>
             <div class="interact-prompt hidden" id="interactPrompt"><kbd>E</kbd><span><b id="interactWeaponName">拾取武器</b></span></div>
 
@@ -118,6 +126,7 @@
                 <button class="primary-button" id="startBtn"><span class="button-spark">✦</span><span>开始冒险</span><small>ENTER</small></button>
                 <button class="continue-button hidden" id="continueBtn"><span>继续冒险</span><small id="continueSummary">第 1 章 · 房间 1</small></button>
                 <button class="text-button" id="guideBtn">初次到来？查看操作指南 <span>→</span></button>
+                <button class="text-button" id="historyBtn">对局记录与平衡导出 <span>→</span></button>
                 <div class="best-run"><span>历史最佳</span><strong id="bestScore">0</strong><span>分</span></div>
               </div>
             </div>
@@ -185,6 +194,7 @@
                 <p id="endSubtitle">你让熄灭的余烬再次燃烧。</p>
                 <div class="end-stats"><div><span>最终得分</span><strong id="finalScore">0</strong></div><div><span>击败敌人</span><strong id="finalKills">0</strong></div><div><span>到达区域</span><strong id="finalRoom">0</strong></div></div>
                 <button class="primary-button" id="againBtn">再次深入</button>
+                <button class="text-button" id="endHistoryBtn">查看对局记录 / 导出平衡数据</button>
               </div>
             </div>
 
@@ -203,7 +213,7 @@
               <button class="float-action" id="floatMenuBtn" data-layout-key="menu" data-label="功能菜单" aria-label="展开游戏功能" aria-expanded="false">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/></svg>
               </button>
-              <div class="float-action-group" id="floatActionGroup">
+              <div class="float-action-group" id="floatActionGroup" inert aria-hidden="true">
                 <button class="float-action hidden" id="floatUpdateBtn" aria-label="检查游戏更新">
                   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M6.1 8a7 7 0 0 1 11.6-2L20 8M4 16l2.3 2A7 7 0 0 0 18 16"/></svg>
                 </button>
@@ -277,6 +287,18 @@
     <div class="drawer-content"></div>
   </aside>
 
+  <div class="modal hidden" id="historyModal" role="dialog" aria-modal="true" aria-labelledby="historyTitle">
+    <div class="history-card">
+      <button class="modal-close" id="closeHistory" aria-label="关闭对局记录">×</button>
+      <div class="eyebrow">RUN TELEMETRY</div>
+      <h2 id="historyTitle">对局记录</h2>
+      <p class="build-subtitle">历史摘要、战斗效率与卡牌武器数据，可直接导出做平衡分析。</p>
+      <div class="history-actions"><button class="primary-button" id="exportJsonBtn">导出 JSON</button><button class="text-button" id="exportCsvBtn">导出 CSV</button></div>
+      <div class="history-summary" id="historySummary"></div>
+      <div class="history-layout"><div class="history-list" id="historyList"></div><div class="history-detail" id="historyDetail"></div></div>
+    </div>
+  </div>
+
   <div class="modal hidden" id="buildModal" role="dialog" aria-modal="true" aria-labelledby="buildTitle">
     <div class="build-card">
       <button class="modal-close" id="closeBuild" aria-label="关闭卡牌属性总览">×</button>
@@ -306,6 +328,6 @@
     </div>
   </div>
 
-  <script src="game.js?v=1.5.0"></script>
+  <script src="game.js?v=1.6.0"></script>
 </body>
 </html>
