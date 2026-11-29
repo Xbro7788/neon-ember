@@ -633,8 +633,12 @@ html, body { height: 100%; overflow: hidden; }
 .menu-content .primary-button { min-height: 52px; min-width: 220px; }
 .menu-content .endless-button { min-height: 44px; margin-top: 10px; background: linear-gradient(180deg,#b59aff,#7f66d9); border-color: #d5c7ff; box-shadow: 0 5px 0 #493681, 0 10px 28px rgba(143,116,255,.16), inset 0 1px 0 rgba(255,255,255,.35); }
 .menu-content .endless-button small { font-size: 8px; opacity: .72; }
+.menu-content .trial-button { min-height: 44px; margin-top: 10px; background: linear-gradient(180deg,#ffc36b,#e38b4f); border-color: #ffe1a3; box-shadow: 0 5px 0 #7a492a, 0 10px 28px rgba(255,148,102,.16), inset 0 1px 0 rgba(255,255,255,.35); }
+.menu-content .trial-button small { font-size: 8px; opacity: .72; }
+.menu-content { max-height: 94dvh; overflow: auto; padding: 10px; }
 .menu-content .text-button { margin-top: 20px; }
 .hud-endless { color: #c69aff !important; border-color: rgba(198,154,255,.32) !important; }
+.hud-trial { color: #ffc36b !important; border-color: rgba(255,195,107,.32) !important; }
 .muted-label, .drawer-header small { display: none; }
 .hud-vitals { width: 190px; }
 .toast { top: 14px; }
