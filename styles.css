@@ -716,20 +716,19 @@ html, body { height: 100%; overflow: hidden; }
 #floatMenuBtn[aria-expanded="true"] { color: var(--mint); border-color: rgba(184,243,107,.5); background: rgba(31,49,47,.94); transform: rotate(45deg); }
 .float-action-group { position: absolute; right: 12px; top: 98px; display: flex; flex-direction: column; gap: 7px; padding: 7px; border: 1px solid rgba(184,243,107,.16); border-radius: 13px; background: rgba(8,16,24,.86); backdrop-filter: blur(7px); box-shadow: 0 16px 36px rgba(0,0,0,.28); opacity: 0; transform: translateY(-8px) scale(.96); transform-origin: top right; pointer-events: none; transition: opacity .18s, transform .18s; }
 .floating-actions.expanded .float-action-group { opacity: 1; transform: translateY(0) scale(1); pointer-events: auto; }
-.hud-weapon-dock { position: absolute; top: 16px; left: 50%; transform: translateX(-50%); display: flex; gap: 5px; pointer-events: auto; }
-.hud-weapon { height: 30px; display: inline-flex; align-items: center; gap: 6px; padding: 0 9px; color: #81979f; background: rgba(8,16,24,.7); border: 1px solid rgba(88,225,210,.14); border-radius: 7px; font-size: 8px; backdrop-filter: blur(4px); }
+.hud-weapon-dock { display: contents; }
+.hud-weapon { position: absolute; height: 30px; display: inline-flex; align-items: center; gap: 6px; padding: 0 9px; color: #81979f; background: rgba(8,16,24,.7); border: 1px solid rgba(88,225,210,.14); border-radius: 7px; font-size: 8px; backdrop-filter: blur(4px); transform: translate(-50%, -50%); pointer-events: auto; }
 .hud-weapon.active { color: #d7e6e5; border-color: rgba(88,225,210,.45); background: rgba(20,46,48,.82); }
 .hud-weapon:disabled { opacity: .38; }
 .hud-weapon small { color: #607984; font: 7px monospace; }
 .hud-weapon span { color: var(--cyan); font-size: 13px; }
 .hud-weapon b { font-weight: 500; }
-.hud-auto-fire { height: 30px; display: inline-flex; align-items: center; gap: 5px; padding: 0 8px; color: #71858e; background: rgba(8,16,24,.7); border: 1px solid rgba(255,255,255,.1); border-radius: 7px; font-size: 8px; }
+.hud-auto-fire { position: absolute; height: 30px; display: inline-flex; align-items: center; gap: 5px; padding: 0 8px; color: #71858e; background: rgba(8,16,24,.7); border: 1px solid rgba(255,255,255,.1); border-radius: 7px; font-size: 8px; transform: translate(-50%, -50%); pointer-events: auto; }
 .hud-auto-fire span { font-size: 14px; }
 .hud-auto-fire b { font-weight: 500; }
 .hud-auto-fire.active { color: var(--mint); border-color: rgba(184,243,107,.42); background: rgba(31,49,47,.86); box-shadow: 0 0 12px rgba(184,243,107,.1); }
 .float-action.active { color: var(--mint) !important; border-color: rgba(184,243,107,.5) !important; background: rgba(31,49,47,.94) !important; }
 @media (max-width: 760px) {
-  .hud-weapon-dock { top: 8px; gap: 4px; }
   .hud-weapon { height: 26px; padding: 0 7px; font-size: 7px; }
   .hud-weapon span { font-size: 11px; }
   .hud-auto-fire { height: 26px; padding: 0 7px; font-size: 7px; }
@@ -757,7 +756,6 @@ html, body { height: 100%; overflow: hidden; }
 .layout-editing [data-layout-key]::after { content: attr(data-label); position: absolute; left: 50%; top: -22px; transform: translateX(-50%); color: var(--mint); background: rgba(6,13,20,.88); border: 1px solid rgba(184,243,107,.2); border-radius: 4px; padding: 2px 6px; font-size: 8px; white-space: nowrap; pointer-events: none; }
 .layout-editing .joystick > span { pointer-events: none; }
 
-.hud-weapon-dock .hud-weapon { top: auto; }
 .hud-left-cluster { position: absolute; left: 18px; bottom: 17px; width: 252px; display: flex; flex-direction: column; gap: 6px; pointer-events: none; }
 .hud-top-row { display: flex; align-items: flex-end; gap: 8px; }
 .hud-left-cluster .hud-profile { position: static; width: 46px; height: 46px; min-height: 46px; flex: 0 0 46px; transform: none; }
@@ -819,8 +817,7 @@ html, body { height: 100%; overflow: hidden; }
   .hud-left-cluster .hud-dash > span { font-size: 11px; }
   .hud-left-cluster .hud-cards { margin-left: 40px; min-height: 14px; }
   .hud-left-cluster .hud-cards .mini-card { width: 13px; height: 13px; font-size: 7px; }
-  .hud-weapon-dock { top: 72px; }
-  .boss-health { top: 104px; }
+  .boss-health { top: 54px; }
   .joystick { width: 86px; height: 86px; }
   .joystick > span { width: 38px; height: 38px; }
   .touch-fire { width: 76px; height: 76px; }
