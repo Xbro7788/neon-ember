@@ -176,15 +176,19 @@
   let audioContext = null;
   let muted = false;
   let dashboardPausedGame = false;
+  let selectedHistoryId = null;
   const SAVE_STORAGE_KEY = 'neonEmberRunSaveV1';
+  const RUN_HISTORY_KEY = 'neonEmberRunHistoryV1';
   let saveTimer = 0;
   let layoutMode = false;
   let layoutDrag = null;
-  const LAYOUT_STORAGE_KEY = 'neonEmberButtonLayoutV3';
-  const DEFAULT_BUTTON_LAYOUT = {
-    joystick: { x: 0.12, y: 0.8 }, fire: { x: 0.88, y: 0.8 }, dash: { x: 0.74, y: 0.87 }, switch: { x: 0.62, y: 0.88 }, interact: { x: 0.88, y: 0.64 },
-    menu: { x: 0.94, y: 0.1, custom: false }
-  };
+  const IS_TOUCH_DEVICE = matchMedia('(pointer:coarse)').matches;
+  const LAYOUT_STORAGE_KEY = IS_TOUCH_DEVICE ? 'neonEmberButtonLayoutV4' : 'neonEmberButtonLayoutV3';
+  const DEFAULT_BUTTON_LAYOUT = IS_TOUCH_DEVICE
+    ? (innerWidth < innerHeight
+      ? { joystick: { x: 0.17, y: 0.78 }, fire: { x: 0.84, y: 0.74 }, dash: { x: 0.67, y: 0.86 }, switch: { x: 0.84, y: 0.56 }, interact: { x: 0.63, y: 0.69 }, menu: { x: 0.93, y: 0.1, custom: false } }
+      : { joystick: { x: 0.13, y: 0.7 }, fire: { x: 0.86, y: 0.68 }, dash: { x: 0.72, y: 0.82 }, switch: { x: 0.65, y: 0.82 }, interact: { x: 0.86, y: 0.43 }, menu: { x: 0.94, y: 0.1, custom: false } })
+    : { joystick: { x: 0.12, y: 0.8 }, fire: { x: 0.88, y: 0.8 }, dash: { x: 0.74, y: 0.87 }, switch: { x: 0.62, y: 0.88 }, interact: { x: 0.88, y: 0.64 }, menu: { x: 0.94, y: 0.1, custom: false } };
   let buttonLayout = loadButtonLayout();
 
   let player = createPlayer();
@@ -207,6 +211,7 @@
   let upgradeLevels = {};
   let offeredUpgrades = [];
   let shopOffers = [];
+  let currentRunMetrics = createRunMetrics();
 
   const keys = new Set();
   const mouse = { x: W / 2, y: H / 2 - 100, screenX: 0, screenY: 0, down: false };
@@ -232,6 +237,34 @@
       chargeTimer: 0, charging: false, burstQueue: [],
       moving: false, hitFlash: 0
     };
+  }
+
+  function createRunMetrics() {
+    return {
+      runId: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`,
+      startedAt: new Date().toISOString(),
+      shotsFired: 0, shotsHit: 0, damageDealt: 0, damageTaken: 0,
+      meleeAttacks: 0, coinsEarned: 0, coinsSpent: 0,
+      killsByType: {}, damageByWeapon: {}, upgrades: {}, roomsCleared: 0,
+      bossesDefeated: 0, events: []
+    };
+  }
+
+  function earnCoins(amount) {
+    coins += amount;
+    currentRunMetrics.coinsEarned += amount;
+  }
+
+  function spendCoins(amount) {
+    coins -= amount;
+    currentRunMetrics.coinsSpent += amount;
+  }
+
+  function grantUpgrade(upgrade) {
+    upgrade.apply(player);
+    upgradeLevels[upgrade.id] = (upgradeLevels[upgrade.id] || 0) + 1;
+    currentRunMetrics.upgrades[upgrade.id] = (currentRunMetrics.upgrades[upgrade.id] || 0) + 1;
+    upgradeCount++;
   }
 
   function rarityIndex(rarity) {
@@ -300,6 +333,7 @@
     const data = {
       version: 2, chapter, room, seed, kills, coins, score, runTime, upgradeCount,
       upgradeLevels: { ...upgradeLevels },
+      metrics: currentRunMetrics,
       player: { ...player, weapons: [...player.weapons], weaponQualities: [...(player.weaponQualities || ['common', 'common'])], dashTimer: 0, meleeTimer: 0, invuln: 0 }
     };
     try { localStorage.setItem(SAVE_STORAGE_KEY, JSON.stringify(data)); } catch (_) {}
@@ -324,6 +358,7 @@
     runTime = save.runTime || 0;
     upgradeCount = save.upgradeCount || 0;
     upgradeLevels = save.upgradeLevels || {};
+    currentRunMetrics = Object.assign(createRunMetrics(), save.metrics || {}, { events: [...(save.metrics?.events || [])] });
     player = Object.assign(createPlayer(), save.player, {
       weapons: [...(save.player.weapons || ['pulse', 'sword'])],
       weaponQualities: [...(save.player.weaponQualities || save.player.weapons?.map(() => 'common') || ['common', 'common'])],
@@ -476,6 +511,7 @@
     coins = 0;
     score = 0;
     runTime = 0;
+    currentRunMetrics = createRunMetrics();
     upgradeCount = 0;
     upgradeLevels = {};
     offeredUpgrades = [];
@@ -700,6 +736,7 @@
   function spawnWave() {
     const queue = [];
     if (roomType === 'boss') {
+      currentRunMetrics.bossEncounters = (currentRunMetrics.bossEncounters || 0) + 1;
       queue.push(chapter === 1 ? 'boss' : chapter === 2 ? 'boss2' : 'boss3');
     } else {
       const count = 4 + Math.ceil(room * 1.15) + (roomType === 'elite' ? 2 : 0) + Math.floor(Math.random() * 2);
@@ -881,9 +918,9 @@
     sound('dash');
   }
 
-  function switchWeapon() {
-    if (state !== 'playing' || player.weapons.length < 2) return;
-    player.currentWeapon = (player.currentWeapon + 1) % player.weapons.length;
+  function switchToWeapon(index) {
+    if (state !== 'playing' || !player.weapons[index] || player.currentWeapon === index) return;
+    player.currentWeapon = index;
     player.switchTimer = 1.5;
     player.switchPose = 0.28;
     player.fireTimer = Math.min(player.fireTimer, 0.12);
@@ -896,8 +933,14 @@
     updateUI();
   }
 
+  function switchWeapon() {
+    if (state !== 'playing' || player.weapons.length < 2) return;
+    switchToWeapon((player.currentWeapon + 1) % player.weapons.length);
+  }
+
   function fireRangedBullet(stats, angle, critical) {
     const speed = stats.speed;
+    currentRunMetrics.shotsFired++;
     bullets.push({
       x: player.x + Math.cos(angle) * 52,
       y: player.y + Math.sin(angle) * 52,
@@ -947,6 +990,7 @@
     const count = Math.max(1, stats.pellets);
     for (let i = 0; i < count; i++) {
       const angle = player.angle + (i - (count - 1) / 2) * 0.085;
+      currentRunMetrics.shotsFired++;
       bullets.push({
         x: player.x + Math.cos(angle) * 52,
         y: player.y + Math.sin(angle) * 52,
@@ -973,6 +1017,7 @@
   }
 
   function meleeAttack(stats) {
+    currentRunMetrics.meleeAttacks++;
     player.meleeTimer = 0.24;
     player.meleeAngle = player.angle;
     const killsBefore = kills;
@@ -983,7 +1028,7 @@
       const d = distance(player, enemy);
       const angle = Math.atan2(enemy.y - player.y, enemy.x - player.x);
       if (d < radius + enemy.r && Math.abs(angleDifference(angle, player.angle)) < arc) {
-        damageEnemy(enemy, stats.damage, false);
+        damageEnemy(enemy, stats.damage, false, stats.id);
       }
     }
     if (stats.shockwave) {
@@ -1192,92 +1237,227 @@
           enemy.attackTimer = random(1.35, 1.8);
         }
       } else if (isBossType(enemy.type)) {
-        const enraged = enemy.hp < enemy.maxHp * 0.5;
-        const bossTier = enemy.type === 'boss3' ? 3 : enemy.type === 'boss2' ? 2 : 1;
-        if (enemy.chargeState === 'windup') {
-          enemy.chargeTime -= dt;
-          if (enemy.chargeTime <= 0) {
-            enemy.chargeState = 'charge';
-            enemy.chargeTime = 0.55;
-            sound('boss');
-          }
-        } else if (enemy.chargeState === 'charge') {
-          enemy.chargeTime -= dt;
-          enemy.x += enemy.chargeX * (enraged ? 720 : 620) * dt;
-          enemy.y += enemy.chargeY * (enraged ? 720 : 620) * dt;
-          addParticle(enemy.x, enemy.y, '#ff6e9d', 0.24, 6, random(-35, 35), random(-35, 35));
-          if (enemy.chargeTime <= 0) {
-            enemy.chargeState = 'idle';
-            enemy.attackTimer = 0.8;
-          }
-        } else {
-          const direction = d > 250 ? 1 : d < 175 ? -0.5 : 0;
-          enemy.x += dx / d * enemy.speed * direction * dt;
-          enemy.y += dy / d * enemy.speed * direction * dt;
-          if (enemy.attackTimer <= 0) {
-            const pattern = enemy.attackIndex++ % (bossTier === 3 ? 5 : 4);
-            if (pattern === 0) {
-              const count = (enraged ? 20 : 14) + (bossTier - 1) * 2;
-              const offset = enemy.phase * (0.7 + bossTier * 0.12);
-              for (let i = 0; i < count; i++) fireEnemyBullet(enemy, offset + i * TAU / count, (enraged ? 205 : 180) + bossTier * 12, 12 + bossTier * 2, { color: enemy.color });
-              for (let i = -1; i <= 1; i++) fireEnemyBullet(enemy, enemy.angle + i * 0.18, 300, 14, { color: enemy.color });
-            } else if (pattern === 1) {
-              const count = bossTier === 3 ? 9 : 7;
-              for (let i = -(count - 1) / 2; i <= (count - 1) / 2; i++) fireEnemyBullet(enemy, enemy.angle + i * 0.14, 330, 15, { color: enemy.color });
-              for (let i = 0; i < 6 + bossTier * 2; i++) fireEnemyBullet(enemy, i * TAU / (6 + bossTier * 2) + enemy.phase, 155, 9, { color: enemy.color });
-            } else if (pattern === 2) {
-              const rings = 2 + bossTier;
-              for (let ring = 0; ring < rings; ring++) {
-                const count = 10 + ring * 2 + bossTier * 2;
-                for (let i = 0; i < count; i++) fireEnemyBullet(enemy, i * TAU / count + enemy.phase * (ring % 2 ? -1 : 1) + ring * 0.2, 165 + ring * 22, 10, { color: enemy.color });
-              }
-            } else if (pattern === 4) {
-              for (let i = 0; i < 12; i++) {
-                const angle = i * TAU / 12 + enemy.phase * 0.4;
-                const targetX = clamp(player.x + Math.cos(angle) * random(80, 240), 55, W - 55);
-                const targetY = clamp(player.y + Math.sin(angle) * random(80, 200), 55, H - 55);
-                hazards.push({ x: targetX, y: targetY, r: 48, timer: 1.15, max: 1.15, hit: false });
-              }
-              for (let i = -2; i <= 2; i++) fireEnemyBullet(enemy, enemy.angle + i * 0.12, 390, 18, { color: '#ffc36b' });
-              toast('星蚀守望者唤醒了日冕');
-            } else {
-              const minionCount = enraged ? 3 : 2;
-              for (let i = 0; i < minionCount; i++) {
-                const angle = enemy.angle + (i - (minionCount - 1) / 2) * 0.8;
-                const minionType = chapter > 1 && i === 0 ? 'assassin' : 'bat';
-                const minion = makeEnemy(minionType, clamp(enemy.x + Math.cos(angle) * 85, 35, W - 35), clamp(enemy.y + Math.sin(angle) * 85, 35, H - 35));
-                enemies.push(minion);
-                enemyTotal++;
-                burst(minion.x, minion.y, '#c69aff', 12, 100);
-              }
-              for (let i = 0; i < 2; i++) hazards.push({ x: clamp(player.x + random(-120, 120), 70, W - 70), y: clamp(player.y + random(-120, 120), 70, H - 70), r: 58, timer: 1.2, max: 1.2, hit: false });
-              toast('守卫者释放了棱镜风暴');
-            }
-            enemy.attackTimer = enraged ? 1.45 : 1.95;
-            screenShake = Math.max(screenShake, 6);
-            sound('boss');
-            if (d < 390 && Math.random() < (enraged ? 0.55 : 0.35)) {
-              enemy.chargeState = 'windup';
-              enemy.chargeTime = enraged ? 0.7 : 0.9;
-              enemy.chargeX = dx / d;
-              enemy.chargeY = dy / d;
-            }
-          }
-        }
-        enemy.summonTimer -= dt;
-        if (enemy.summonTimer <= 0 && enemies.length < 26) {
-          const minion = makeEnemy(chapter > 1 ? 'assassin' : 'bat', clamp(enemy.x + random(-90, 90), 35, W - 35), clamp(enemy.y + random(-90, 90), 35, H - 35));
-          enemies.push(minion);
-          enemyTotal++;
-          enemy.summonTimer = enraged ? 6 : 9;
-        }
+        updateBoss(enemy, dt, dx, dy, d);
       }
 
       enemy.x = clamp(enemy.x, 25, W - 25);
       enemy.y = clamp(enemy.y, 27, H - 27);
       resolveObstacles(enemy);
-      if (distance(player, enemy) < player.r + enemy.r * 0.82) hurtPlayer(enemy.damage);
+      if (distance(player, enemy) < player.r + enemy.r * 0.82) hurtPlayer(enemy.damage, enemy.type);
     }
+  }
+
+  function spawnBossMinion(enemy, type, angle, distanceFromBoss = 90) {
+    const minion = makeEnemy(type, clamp(enemy.x + Math.cos(angle) * distanceFromBoss, 35, W - 35), clamp(enemy.y + Math.sin(angle) * distanceFromBoss, 35, H - 35));
+    enemies.push(minion);
+    enemyTotal++;
+    burst(minion.x, minion.y, minion.color, 14, 110);
+    return minion;
+  }
+
+  function updateBoss(enemy, dt, dx, dy, d) {
+    const enraged = enemy.hp < enemy.maxHp * 0.5;
+    if (enraged && !enemy.wasEnraged) {
+      enemy.wasEnraged = true;
+      enemy.attackTimer = 0.65;
+      burst(enemy.x, enemy.y, enemy.color, 42, 240);
+      screenShake = Math.max(screenShake, 10);
+      toast(`${ROOMS[room - 1].name}进入第二阶段`);
+      addLog(`Boss 第二阶段：${ROOMS[room - 1].name}`);
+    }
+    if (enemy.type === 'boss') updatePrismGuardian(enemy, dt, dx, dy, d, enraged);
+    else if (enemy.type === 'boss2') updateVoidPrism(enemy, dt, dx, dy, d, enraged);
+    else updateSolarWatcher(enemy, dt, dx, dy, d, enraged);
+  }
+
+  function updatePrismGuardian(enemy, dt, dx, dy, d, enraged) {
+    const radial = d > 280 ? 1 : d < 185 ? -0.7 : 0;
+    const strafe = enemy.orbitDirection * 0.82;
+    enemy.x += (dx / d * radial - dy / d * strafe) * enemy.speed * dt;
+    enemy.y += (dy / d * radial + dx / d * strafe) * enemy.speed * dt;
+    if (enemy.chargeState === 'windup') {
+      enemy.chargeTime -= dt;
+      if (enemy.chargeTime <= 0) {
+        enemy.chargeState = 'charge';
+        enemy.chargeTime = enraged ? 0.68 : 0.58;
+        sound('boss');
+      }
+      return;
+    }
+    if (enemy.chargeState === 'charge') {
+      enemy.chargeTime -= dt;
+      enemy.x += enemy.chargeX * (enraged ? 760 : 660) * dt;
+      enemy.y += enemy.chargeY * (enraged ? 760 : 660) * dt;
+      addParticle(enemy.x, enemy.y, '#ff6e9d', 0.22, 5, random(-30, 30), random(-30, 30));
+      if (enemy.chargeTime <= 0) {
+        enemy.chargeState = 'idle';
+        enemy.attackTimer = 0.7;
+      }
+      return;
+    }
+    enemy.attackTimer -= dt;
+    if (enemy.attackTimer > 0) return;
+    const pattern = enemy.attackIndex++ % 4;
+    if (pattern === 0) {
+      for (let i = -2; i <= 2; i++) fireEnemyBullet(enemy, enemy.angle + i * 0.16, 360, 15, { color: '#ff7aa8' });
+      for (let i = 0; i < 8; i++) fireEnemyBullet(enemy, enemy.phase + i * TAU / 8, 190, 11, { color: '#58e1d2' });
+      toast('棱镜守卫：裁决扇形');
+    } else if (pattern === 1) {
+      enemy.chargeState = 'windup';
+      enemy.chargeTime = enraged ? 0.62 : 0.82;
+      enemy.chargeX = dx / d;
+      enemy.chargeY = dy / d;
+      enemy.attackTimer = 2.1;
+      toast('棱镜守卫：盾击冲锋');
+    } else if (pattern === 2) {
+      for (let ring = 0; ring < 2; ring++) {
+        const count = 18;
+        for (let i = 0; i < count; i++) {
+          if ((i + ring * 2) % 6 === 0) continue;
+          fireEnemyBullet(enemy, i * TAU / count + enemy.phase * (ring ? -1 : 1) + ring * 0.12, 175 + ring * 35, 10, { color: '#ffc36b' });
+        }
+      }
+      toast('棱镜守卫：裂隙棱镜');
+    } else {
+      spawnBossMinion(enemy, 'turret', enemy.angle + 1.2, 105);
+      spawnBossMinion(enemy, 'orbiter', enemy.angle - 1.2, 105);
+      for (let i = 0; i < 3; i++) hazards.push({ x: clamp(player.x + random(-130, 130), 65, W - 65), y: clamp(player.y + random(-110, 110), 65, H - 65), r: 52, timer: 1.05, max: 1.05, hit: false });
+      toast('棱镜守卫：召唤护卫');
+    }
+    enemy.attackTimer = enraged ? 1.15 : 1.65;
+    screenShake = Math.max(screenShake, 5);
+    sound('boss');
+  }
+
+  function updateVoidPrism(enemy, dt, dx, dy, d, enraged) {
+    const radial = d > 330 ? 0.8 : d < 230 ? -0.8 : 0;
+    enemy.x += (dx / d * radial - dy / d * enemy.orbitDirection * 0.95) * enemy.speed * dt;
+    enemy.y += (dy / d * radial + dx / d * enemy.orbitDirection * 0.95) * enemy.speed * dt;
+    enemy.specialTimer -= dt;
+    if (enemy.state === 'teleport') {
+      enemy.stateTimer -= dt;
+      if (enemy.stateTimer <= 0) {
+        burst(enemy.x, enemy.y, '#c69aff', 28, 180);
+        enemy.x = enemy.targetX;
+        enemy.y = enemy.targetY;
+        enemy.state = 'idle';
+        enemy.specialTimer = enraged ? 2.2 : 3.2;
+        enemy.attackTimer = 0.55;
+        burst(enemy.x, enemy.y, '#e2d8ff', 32, 200);
+        for (let i = 0; i < 12; i++) fireEnemyBullet(enemy, i * TAU / 12 + enemy.phase, 210, 11, { color: '#c69aff' });
+        sound('dash');
+      }
+      return;
+    }
+    if (enemy.specialTimer <= 0) {
+      const angle = random(0, TAU);
+      enemy.targetX = clamp(player.x + Math.cos(angle) * random(210, 300), 70, W - 70);
+      enemy.targetY = clamp(player.y + Math.sin(angle) * random(160, 240), 70, H - 70);
+      enemy.state = 'teleport';
+      enemy.stateTimer = enraged ? 0.42 : 0.62;
+      toast('虚空棱镜：相位跃迁');
+      return;
+    }
+    enemy.attackTimer -= dt;
+    if (enemy.attackTimer > 0) return;
+    const pattern = enemy.attackIndex++ % 4;
+    if (pattern === 0) {
+      const arms = enraged ? 4 : 3;
+      for (let arm = 0; arm < arms; arm++) {
+        for (let i = 0; i < 7; i++) fireEnemyBullet(enemy, enemy.phase * 1.8 + arm * TAU / arms + i * 0.16, 170 + i * 13, 9, { color: '#c69aff' });
+      }
+      toast('虚空棱镜：螺旋奇点');
+    } else if (pattern === 1) {
+      for (let i = 0; i < 6; i++) {
+        const angle = i * TAU / 6 + enemy.phase * 0.3;
+        hazards.push({ x: clamp(player.x + Math.cos(angle) * random(70, 210), 55, W - 55), y: clamp(player.y + Math.sin(angle) * random(60, 180), 55, H - 55), r: 46, timer: 1.25, max: 1.25, hit: false });
+      }
+      for (let i = -2; i <= 2; i++) fireEnemyBullet(enemy, enemy.angle + i * 0.12, 330, 13, { color: '#ff7aa8' });
+      toast('虚空棱镜：黑洞阵列');
+    } else if (pattern === 2) {
+      spawnBossMinion(enemy, 'assassin', enemy.angle + 0.8, 110);
+      spawnBossMinion(enemy, 'orbiter', enemy.angle - 0.8, 110);
+      if (enraged) spawnBossMinion(enemy, 'assassin', enemy.angle + Math.PI, 120);
+      toast('虚空棱镜：镜像猎手');
+    } else {
+      for (let i = -4; i <= 4; i++) fireEnemyBullet(enemy, enemy.angle + i * 0.11, 390, 14, { color: '#e2d8ff' });
+      for (let i = 0; i < 10; i++) fireEnemyBullet(enemy, i * TAU / 10 - enemy.phase, 155, 8, { color: '#58e1d2' });
+      toast('虚空棱镜：终幕射线');
+    }
+    enemy.attackTimer = enraged ? 1.05 : 1.55;
+    screenShake = Math.max(screenShake, 4);
+    sound('boss');
+  }
+
+  function updateSolarWatcher(enemy, dt, dx, dy, d, enraged) {
+    const radial = d > 320 ? 0.65 : d < 210 ? -0.45 : 0;
+    enemy.x += (dx / d * radial - dy / d * 0.32) * enemy.speed * dt;
+    enemy.y += (dy / d * radial + dx / d * 0.32) * enemy.speed * dt;
+    if (enemy.chargeState === 'windup') {
+      enemy.chargeTime -= dt;
+      if (enemy.chargeTime <= 0) {
+        enemy.chargeState = 'charge';
+        enemy.chargeTime = enraged ? 0.82 : 0.72;
+        enemy.trailTimer = 0;
+        sound('boss');
+      }
+      return;
+    }
+    if (enemy.chargeState === 'charge') {
+      enemy.chargeTime -= dt;
+      enemy.trailTimer -= dt;
+      enemy.x += enemy.chargeX * (enraged ? 840 : 740) * dt;
+      enemy.y += enemy.chargeY * (enraged ? 840 : 740) * dt;
+      if (enemy.trailTimer <= 0) {
+        enemy.trailTimer = 0.11;
+        hazards.push({ x: enemy.x, y: enemy.y, r: 34, timer: 0.42, max: 0.42, hit: false });
+        burst(enemy.x, enemy.y, '#ffc36b', 4, 80);
+      }
+      if (enemy.chargeTime <= 0) {
+        enemy.chargeState = 'idle';
+        enemy.attackTimer = 0.75;
+      }
+      return;
+    }
+    enemy.attackTimer -= dt;
+    if (enemy.attackTimer > 0) return;
+    const pattern = enemy.attackIndex++ % 5;
+    if (pattern === 0) {
+      for (let ring = 0; ring < 2; ring++) {
+        const count = 22;
+        for (let i = 0; i < count; i++) {
+          if ((i + ring * 3) % 7 < 2) continue;
+          fireEnemyBullet(enemy, i * TAU / count + enemy.phase * (ring ? -0.8 : 0.8), 185 + ring * 35, 11, { color: ring ? '#ff9466' : '#ffc36b' });
+        }
+      }
+      toast('星蚀守望者：日冕爆发');
+    } else if (pattern === 1) {
+      enemy.chargeState = 'windup';
+      enemy.chargeTime = enraged ? 0.58 : 0.78;
+      enemy.chargeX = dx / d;
+      enemy.chargeY = dy / d;
+      enemy.attackTimer = 2.2;
+      toast('星蚀守望者：彗星冲撞');
+    } else if (pattern === 2) {
+      spawnBossMinion(enemy, 'orbiter', enemy.angle + 1.1, 125);
+      spawnBossMinion(enemy, 'orbiter', enemy.angle - 1.1, 125);
+      for (let i = 0; i < 14; i++) fireEnemyBullet(enemy, i * TAU / 14 + enemy.phase, 230, 10, { color: '#65e3b1' });
+      toast('星蚀守望者：卫星阵列');
+    } else if (pattern === 3) {
+      for (let i = 0; i < 11; i++) {
+        const angle = i * TAU / 11 + enemy.phase * 0.25;
+        hazards.push({ x: clamp(player.x + Math.cos(angle) * random(60, 250), 50, W - 50), y: clamp(player.y + Math.sin(angle) * random(60, 210), 50, H - 50), r: 42, timer: 1.05 + i % 3 * 0.12, max: 1.3, hit: false });
+      }
+      toast('星蚀守望者：蚀日雨');
+    } else {
+      for (let fan = 0; fan < 3; fan++) {
+        for (let i = -2; i <= 2; i++) fireEnemyBullet(enemy, enemy.phase * 0.7 + fan * TAU / 3 + i * 0.13, 310, 14, { color: '#ff7aa8' });
+      }
+      toast('星蚀守望者：三重日珥');
+    }
+    enemy.attackTimer = enraged ? 0.95 : 1.45;
+    screenShake = Math.max(screenShake, 7);
+    sound('boss');
   }
 
   function fireEnemyBullet(enemy, angle, speed, damage, options = {}) {
@@ -1289,7 +1469,7 @@
       vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed,
       r: isBossType(enemy.type) ? 5 : 4, damage, life: 4,
       color: options.color || (isBossType(enemy.type) ? enemy.color : '#ff9466'),
-      poison: Boolean(options.poison)
+      poison: Boolean(options.poison), ownerType: enemy.type
     });
   }
 
@@ -1330,8 +1510,9 @@
       for (const enemy of enemies) {
         if (enemy.dead || enemy.spawnTime > 0.2 || bullet.hitIds.has(enemy.id)) continue;
         if (distance(bullet, enemy) < bullet.r + enemy.r) {
+          if (bullet.hitIds.size === 0) currentRunMetrics.shotsHit++;
           bullet.hitIds.add(enemy.id);
-          damageEnemy(enemy, bullet.damage, bullet.critical);
+          damageEnemy(enemy, bullet.damage, bullet.critical, bullet.weaponId || 'projectile');
           if (bullet.explosive) {
             explode(bullet.x, bullet.y, bullet.explosive, bullet.damage * 0.65, 'player');
             bullets.splice(i, 1);
@@ -1370,15 +1551,18 @@
         continue;
       }
       if (distance(bullet, player) < bullet.r + player.r) {
-        hurtPlayer(bullet.damage);
+        hurtPlayer(bullet.damage, bullet.ownerType || 'projectile');
         finishEnemyBullet(bullet);
         enemyBullets.splice(i, 1);
       }
     }
   }
 
-  function damageEnemy(enemy, amount, critical = false) {
+  function damageEnemy(enemy, amount, critical = false, source = 'other') {
     if (enemy.dead) return;
+    const applied = Math.max(0, Math.min(amount, enemy.hp));
+    currentRunMetrics.damageDealt += applied;
+    currentRunMetrics.damageByWeapon[source] = (currentRunMetrics.damageByWeapon[source] || 0) + applied;
     enemy.hp -= amount;
     enemy.hitFlash = 0.1;
     addDamageText(enemy.x + random(-8, 8), enemy.y - enemy.r - 6, Math.round(amount), critical ? '#ffe38a' : '#f2f8f2', critical);
@@ -1390,6 +1574,7 @@
   function killEnemy(enemy) {
     enemy.dead = true;
     kills++;
+    currentRunMetrics.killsByType[enemy.type] = (currentRunMetrics.killsByType[enemy.type] || 0) + 1;
     const bounty = roomEvent?.id === 'bounty' ? 2 : 1;
     const bossKill = isBossType(enemy.type);
     score += (bossKill ? 2500 * chapter : Math.round(enemy.maxHp * 1.5)) * bounty;
@@ -1412,7 +1597,8 @@
     if (player.explosive > 0) explode(enemy.x, enemy.y, 70 + player.explosive * 22, player.damage * 0.45 * player.explosive, 'player');
     if (roomEvent?.id === 'volatile' && !isBossType(enemy.type) && explosionDepth < 3) explode(enemy.x, enemy.y, 72, 14, 'volatile');
     if (bossKill) {
-      coins += 45 * chapter * bounty;
+      currentRunMetrics.bossesDefeated++;
+      earnCoins(45 * chapter * bounty);
       enemy.deathTimer = 3.2;
       enemy.deathDuration = 3.2;
       dropWeapon(enemy.x - 42, enemy.y + 12, chapter === 1 ? 'rail' : chapter === 2 ? 'frost' : 'scythe', chapter === 3 ? 'gold' : 'blue');
@@ -1433,7 +1619,7 @@
     for (const enemy of enemies) {
       if (enemy.dead) continue;
       const d = distance({ x, y }, enemy);
-      if (d < radius + enemy.r) damageEnemy(enemy, damage * (1 - clamp(d / (radius + enemy.r), 0, 1) * 0.65), false);
+      if (d < radius + enemy.r) damageEnemy(enemy, damage * (1 - clamp(d / (radius + enemy.r), 0, 1) * 0.65), false, source === 'player' ? 'explosion' : source);
     }
     if (source === 'barrel' && explosionDepth === 1) {
       for (const prop of props) {
@@ -1472,9 +1658,11 @@
     }
   }
 
-  function hurtPlayer(amount) {
+  function hurtPlayer(amount, source = 'unknown') {
     if (!Number.isFinite(amount) || player.invuln > 0 || state !== 'playing') return;
     const damage = Math.max(1, Math.round(amount - player.armor));
+    currentRunMetrics.damageTaken += damage;
+    currentRunMetrics.lastDamageSource = source;
     player.hp = clamp(player.hp - damage, 0, player.maxHp);
     player.invuln = 0.72;
     damageFlash = 0.65;
@@ -1502,7 +1690,7 @@
       }
       if (drop.type !== 'weapon' && drop.pickupDelay <= 0 && d < 24) {
         if (drop.type === 'coin') {
-          coins += drop.value;
+          earnCoins(drop.value);
           score += drop.value * 15;
         } else if (drop.type === 'weapon') {
           equipWeapon(drop.weaponId);
@@ -1530,7 +1718,7 @@
         player.currentWeapon = existing;
         toast(`${weapon.name} 已提升为${rarityInfo(quality).name}品质`);
       } else {
-        coins += 8 + rarityIndex(quality) * 5;
+        earnCoins(8 + rarityIndex(quality) * 5);
         score += 120;
         toast(`重复武器已转化为余烬 · ${weapon.name}`);
       }
@@ -1576,8 +1764,11 @@
   function getInteractionTarget() {
     if (state !== 'playing') return null;
     const drop = findNearestWeaponDrop();
-    if (drop) return { kind: 'weapon', label: `拾取 · ${rarityInfo(drop.quality).name} ${WEAPONS[drop.weaponId]?.name || '武器'}`, drop };
-    if (exitOpen && Math.hypot(player.x - exitPos.x, player.y - exitPos.y) < 62) return { kind: 'exit', label: roomType === 'boss' ? '收束核心 · 完成章节' : '进入传送门' };
+    const exitDistance = exitOpen ? Math.hypot(player.x - exitPos.x, player.y - exitPos.y) : Infinity;
+    const dropDistance = drop ? distance(player, drop) : Infinity;
+    if (exitOpen && exitDistance < 50) return { kind: 'exit', label: roomType === 'boss' ? '收束核心 · 完成章节' : '进入传送门' };
+    if (drop && dropDistance <= exitDistance + 12) return { kind: 'weapon', label: `拾取 · ${rarityInfo(drop.quality).name} ${WEAPONS[drop.weaponId]?.name || '武器'}`, drop };
+    if (exitOpen && exitDistance < 62) return { kind: 'exit', label: roomType === 'boss' ? '收束核心 · 完成章节' : '进入传送门' };
     if (SPECIAL_ROOM_TYPES.has(roomType)) {
       const station = findNearestSpecialStation();
       if (station) {
@@ -1589,6 +1780,33 @@
       return { kind: 'object', label: roomType === 'treasure' ? '打开古老宝箱' : '在篝火旁休息' };
     }
     return null;
+  }
+
+  function openTreasureChest() {
+    score += 250;
+    const coinCount = 10 + Math.floor(random(0, 5));
+    for (let i = 0; i < coinCount; i++) {
+      const angle = random(-Math.PI * 0.85, -Math.PI * 0.15);
+      drops.push({ type: 'coin', x: W / 2 + random(-12, 12), y: 175, vx: Math.cos(angle) * random(90, 190), vy: Math.sin(angle) * random(90, 190) - 40, value: 1, life: 45, phase: random(0, TAU), pickupDelay: 0.35 });
+    }
+    const rewards = [`${coinCount} 余烬`];
+    if (Math.random() < 0.55) {
+      dropWeapon(W / 2 + random(-34, 34), 172, choice(RANDOM_WEAPON_IDS), randomWeaponRarity('green'));
+      rewards.push('武器');
+    }
+    if (Math.random() < 0.4) {
+      drops.push({ type: 'heal', x: W / 2 + random(-28, 28), y: 172, vx: random(-70, 70), vy: -150, value: 18, life: 45, phase: 0, pickupDelay: 0.35 });
+      rewards.push('治疗');
+    }
+    const pool = UPGRADES.filter((upgrade) => (upgradeLevels[upgrade.id] || 0) < upgrade.max);
+    const upgrade = choice(pool.length ? pool : UPGRADES);
+    grantUpgrade(upgrade);
+    rewards.push(upgrade.name);
+    burst(W / 2, 175, '#ffc36b', 48, 230);
+    addDamageText(W / 2, 132, rewards.join(' · '), '#ffe38a', true);
+    addLog(`宝箱奖励：${rewards.join('、')}`);
+    toast(`宝箱开启 · ${rewards.join(' · ')}`);
+    sound('upgrade');
   }
 
   function tryInteract() {
@@ -1612,14 +1830,13 @@
         player.hp += healed;
         addDamageText(player.x, player.y - 28, `+${Math.round(healed)}`, '#8ee6a5');
       } else {
-        score += 250;
-        coins += 5;
+        openTreasureChest();
       }
       burst(W / 2, 185, ROOMS[room - 1].accent, 35, 180);
       sound('upgrade');
       setExitPosition();
       openExit();
-      toast(roomType === 'rest' ? '篝火已熄灭 · 传送门开启' : '宝箱已打开 · 传送门开启');
+      if (roomType === 'rest') toast('篝火已熄灭 · 传送门开启');
     }
     updateInteractPrompt();
     updateUI();
@@ -1759,6 +1976,7 @@
     if (roomCleared) return;
     roomCleared = true;
     exitOpen = true;
+    currentRunMetrics.roomsCleared++;
     score += 450 + wave * 50 + (roomType === 'elite' ? 250 : 0);
     sound('clear');
     if (roomType === 'boss') {
@@ -1773,7 +1991,16 @@
     $('gameStatus').textContent = COMBAT_ROOM_TYPES.has(roomType) ? '房间已肃清 · 进入传送门' : '房间事件已完成 · 进入传送门';
     const clearMessage = COMBAT_ROOM_TYPES.has(roomType) ? `${ROOMS[room - 1].label}已肃清` : `${ROOMS[room - 1].label}事件已完成`;
     addLog(`${clearMessage}，传送门开启`);
-    if (room % 2 === 0) dropWeapon(exitPos.x + random(-42, 42), exitPos.y + (exitSide === 'top' ? 80 : exitSide === 'bottom' ? -80 : 0));
+    if (COMBAT_ROOM_TYPES.has(roomType) && roomType !== 'boss' && room % 2 === 0) {
+      let x = W / 2;
+      let y = H / 2;
+      for (let i = 0; i < 30; i++) {
+        x = random(90, W - 90);
+        y = random(100, H - 100);
+        if (Math.hypot(x - exitPos.x, y - exitPos.y) > 190 && Math.hypot(x - player.x, y - player.y) > 120) break;
+      }
+      dropWeapon(x, y);
+    }
     updateUI();
   }
 
@@ -1871,12 +2098,10 @@
   function applySpecialReward(reward) {
     if (reward.kind === 'weapon') equipWeapon(reward.weaponId, reward.quality || 'common');
     else if (reward.kind === 'upgrade') {
-      reward.upgrade.apply(player);
-      upgradeLevels[reward.upgrade.id] = (upgradeLevels[reward.upgrade.id] || 0) + 1;
-      upgradeCount++;
+      grantUpgrade(reward.upgrade);
     } else if (reward.kind === 'heal') {
       player.hp = Math.min(player.maxHp, player.hp + reward.value);
-    } else if (reward.kind === 'coins') coins += reward.value;
+    } else if (reward.kind === 'coins') earnCoins(reward.value);
     else if (reward.kind === 'damage') player.damage *= reward.value;
     activeSpecial.result = reward.text;
     $('specialCoins').textContent = coins;
@@ -1888,7 +2113,7 @@
 
   function spinLottery() {
     if (!activeSpecial || activeSpecial.result || coins < 10) return;
-    coins -= 10;
+    spendCoins(10);
     activeSpecial.purchased = true;
     const token = ++specialSpinToken;
     const reward = rollSpecialReward(false);
@@ -1992,7 +2217,7 @@
       equipWeapon(weaponId, quality);
       activeSpecial.result = `血色交易 · ${rarityInfo(quality).name} ${WEAPONS[weaponId].name}`;
     } else if (index === 1) {
-      coins -= 30;
+      spendCoins(30);
       player.maxHp += 20;
       player.hp = Math.min(player.maxHp, player.hp + 20);
       activeSpecial.result = '命匣交易 · 最大生命 +20';
@@ -2000,9 +2225,7 @@
       player.hp -= 15;
       const pool = UPGRADES.filter((upgrade) => (upgradeLevels[upgrade.id] || 0) < upgrade.max);
       const upgrade = choice(pool.length ? pool : UPGRADES);
-      upgrade.apply(player);
-      upgradeLevels[upgrade.id] = (upgradeLevels[upgrade.id] || 0) + 1;
-      upgradeCount++;
+      grantUpgrade(upgrade);
       activeSpecial.result = `诅咒模块 · ${upgrade.name}`;
     }
     $('specialCoins').textContent = coins;
@@ -2114,13 +2337,11 @@
     if (state !== 'shop' || !shopOffers[index]) return;
     const offer = shopOffers[index];
     if (offer.sold || coins < offer.cost) return;
-    coins -= offer.cost;
+    spendCoins(offer.cost);
     offer.sold = true;
     if (offer.type === 'weapon') equipWeapon(offer.weaponId, offer.quality);
     else if (offer.type === 'upgrade') {
-      offer.upgrade.apply(player);
-      upgradeLevels[offer.upgrade.id] = (upgradeLevels[offer.upgrade.id] || 0) + 1;
-      upgradeCount++;
+      grantUpgrade(offer.upgrade);
       toast(`已购买 · ${offer.name}`);
       addLog(`商人处购得：${offer.name}`);
     } else {
@@ -2185,9 +2406,7 @@
   function selectUpgrade(index) {
     if (state !== 'upgrade' || !offeredUpgrades[index]) return;
     const upgrade = offeredUpgrades[index];
-    upgrade.apply(player);
-    upgradeLevels[upgrade.id] = (upgradeLevels[upgrade.id] || 0) + 1;
-    upgradeCount++;
+    grantUpgrade(upgrade);
     score += 150;
     state = 'playing';
     $('upgradeScreen').classList.add('hidden');
@@ -2208,6 +2427,142 @@
     startRoom();
   }
 
+  function readRunHistory() {
+    try {
+      const records = JSON.parse(localStorage.getItem(RUN_HISTORY_KEY) || '[]');
+      return Array.isArray(records) ? records : [];
+    } catch (_) { return []; }
+  }
+
+  function archiveCurrentRun(victory) {
+    const record = {
+      id: currentRunMetrics.runId,
+      startedAt: currentRunMetrics.startedAt,
+      endedAt: new Date().toISOString(),
+      victory, chapter, room, score, kills, runTime,
+      weapons: player.weapons.map((id, index) => ({ id, name: WEAPONS[id]?.name || id, quality: getWeaponRarity(index) })),
+      metrics: { ...currentRunMetrics, events: currentRunMetrics.events.slice(-150) }
+    };
+    const history = readRunHistory();
+    history.unshift(record);
+    try { localStorage.setItem(RUN_HISTORY_KEY, JSON.stringify(history.slice(0, 30))); } catch (_) {}
+  }
+
+  function runAccuracy(record) {
+    const shots = record.metrics?.shotsFired || 0;
+    return shots ? Math.min(100, (record.metrics?.shotsHit || 0) / shots * 100) : 0;
+  }
+
+  function runDps(record) {
+    const seconds = record.runTime || 0;
+    return seconds ? (record.metrics?.damageDealt || 0) / seconds : 0;
+  }
+
+  function openHistory() {
+    collapseFloatMenu();
+    dashboardPausedGame = state === 'playing';
+    if (dashboardPausedGame) {
+      togglePause();
+      $('pauseScreen').classList.add('hidden');
+    }
+    renderHistory();
+    $('historyModal').classList.remove('hidden');
+  }
+
+  function closeHistory() {
+    $('historyModal').classList.add('hidden');
+    if (dashboardPausedGame && state === 'paused') togglePause();
+    dashboardPausedGame = false;
+  }
+
+  function renderHistoryDetail(record) {
+    if (!record) {
+      $('historyDetail').innerHTML = '<div class="history-empty">选择左侧对局查看详细数据。</div>';
+      return;
+    }
+    const metrics = record.metrics || {};
+    const rows = [
+      ['结果', record.victory ? '通关' : '失败'],
+      ['章节 / 房间', `${record.chapter} · ${record.room}`],
+      ['得分', record.score.toLocaleString()],
+      ['击杀', record.kills],
+      ['时长', formatTime(record.runTime)],
+      ['命中率', `${runAccuracy(record).toFixed(1)}%`],
+      ['DPS', runDps(record).toFixed(1)],
+      ['承受伤害', Math.round(metrics.damageTaken || 0)],
+      ['余烬收入 / 支出', `${metrics.coinsEarned || 0} / ${metrics.coinsSpent || 0}`],
+      ['清房 / Boss', `${metrics.roomsCleared || 0} / ${metrics.bossesDefeated || 0}`],
+      ['主要伤害来源', metrics.lastDamageSource || '无']
+    ];
+    const weaponRows = Object.entries(metrics.damageByWeapon || {}).sort((a, b) => b[1] - a[1]).slice(0, 5);
+    const upgradeRows = Object.entries(metrics.upgrades || {}).map(([id, level]) => `${UPGRADES.find((upgrade) => upgrade.id === id)?.name || id} ${romanNumeral(level)}`);
+    $('historyDetail').innerHTML = `<h3>${new Date(record.endedAt).toLocaleString()}</h3><div class="history-metrics">${rows.map(([label, value]) => `<div><span>${label}</span><b>${value}</b></div>`).join('')}</div><h3 style="margin-top:16px">武器伤害</h3><div class="history-metrics">${weaponRows.length ? weaponRows.map(([id, value]) => `<div><span>${WEAPONS[id]?.name || id}</span><b>${Math.round(value)}</b></div>`).join('') : '<div><span>无</span><b>0</b></div>'}</div><h3 style="margin-top:16px">卡牌</h3><div class="history-events">${upgradeRows.length ? upgradeRows.map((text) => `<div>${text}</div>`).join('') : '<div>无</div>'}</div><h3 style="margin-top:16px">事件尾迹</h3><div class="history-events">${(metrics.events || []).slice(-20).reverse().map((event) => `<div><time>${formatTime(event.time)}</time>${event.message}</div>`).join('') || '<div>无事件</div>'}</div>`;
+  }
+
+  function renderHistory() {
+    const history = readRunHistory();
+    const best = history.reduce((value, record) => Math.max(value, record.score || 0), 0);
+    const wins = history.filter((record) => record.victory).length;
+    const avgAccuracy = history.length ? history.reduce((sum, record) => sum + runAccuracy(record), 0) / history.length : 0;
+    $('historySummary').innerHTML = [
+      ['记录局数', history.length], ['通关', wins], ['最高分', best.toLocaleString()], ['平均命中率', `${avgAccuracy.toFixed(1)}%`]
+    ].map(([label, value]) => `<div><span>${label}</span><strong>${value}</strong></div>`).join('');
+    $('historyList').innerHTML = '';
+    if (!history.length) {
+      $('historyList').innerHTML = '<div class="history-empty">完成第一局后，这里会出现战斗与平衡数据。</div>';
+      selectedHistoryId = null;
+      renderHistoryDetail(null);
+      return;
+    }
+    if (!history.some((record) => record.id === selectedHistoryId)) selectedHistoryId = history[0].id;
+    history.forEach((record) => {
+      const button = document.createElement('button');
+      button.className = `history-run${record.id === selectedHistoryId ? ' active' : ''}`;
+      button.innerHTML = `<b>${record.victory ? '通关' : '失败'} · ${record.score.toLocaleString()} 分</b><small>${new Date(record.endedAt).toLocaleString()} · ${record.chapter}-${record.room} · ${formatTime(record.runTime)}</small>`;
+      button.addEventListener('click', () => {
+        selectedHistoryId = record.id;
+        renderHistory();
+      });
+      $('historyList').appendChild(button);
+    });
+    renderHistoryDetail(history.find((record) => record.id === selectedHistoryId));
+  }
+
+  function exportHistory(format) {
+    const history = readRunHistory();
+    if (!history.length) { toast('还没有可导出的对局记录'); return; }
+    let content;
+    let mime;
+    let extension;
+    if (format === 'json') {
+      content = JSON.stringify({ game: 'Neon Ember', version: '1.6.0', exportedAt: new Date().toISOString(), records: history }, null, 2);
+      mime = 'application/json';
+      extension = 'json';
+    } else {
+      const header = ['id', 'startedAt', 'endedAt', 'victory', 'chapter', 'room', 'score', 'kills', 'runTime', 'damageDealt', 'damageTaken', 'shotsFired', 'shotsHit', 'accuracy', 'dps', 'roomsCleared', 'bossesDefeated', 'coinsEarned', 'coinsSpent', 'lastDamageSource'];
+      const rows = history.map((record) => [record.id, record.startedAt, record.endedAt, record.victory ? 1 : 0, record.chapter, record.room, record.score, record.kills, record.runTime, record.metrics?.damageDealt || 0, record.metrics?.damageTaken || 0, record.metrics?.shotsFired || 0, record.metrics?.shotsHit || 0, runAccuracy(record).toFixed(2), runDps(record).toFixed(2), record.metrics?.roomsCleared || 0, record.metrics?.bossesDefeated || 0, record.metrics?.coinsEarned || 0, record.metrics?.coinsSpent || 0, record.metrics?.lastDamageSource || '']);
+      const escape = (value) => `"${String(value).replaceAll('"', '""')}"`;
+      content = [header, ...rows].map((row) => row.map(escape).join(',')).join('\n');
+      mime = 'text/csv';
+      extension = 'csv';
+    }
+    if (window.VaultAndroid?.exportRunRecords) {
+      window.VaultAndroid.exportRunRecords(content, extension);
+      toast('对局记录已交给 Android 导出');
+      return;
+    }
+    const blob = new Blob([content], { type: `${mime};charset=utf-8` });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `neon-ember-runs-${new Date().toISOString().slice(0, 10)}.${extension}`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    toast(`已导出 ${history.length} 局记录`);
+  }
+
   function endRun(victory) {
     state = 'end';
     mouse.down = false;
@@ -2217,6 +2572,7 @@
     if (score > best) {
       try { localStorage.setItem('neonEmberBest', String(score)); } catch (_) {}
     }
+    archiveCurrentRun(victory);
     if (victory) clearRunSave();
     $('endEyebrow').textContent = victory ? 'EXPEDITION COMPLETE' : 'SIGNAL LOST';
     $('endTitle').textContent = victory ? '遗迹已征服' : '余烬尚未熄灭';
@@ -2234,19 +2590,28 @@
 
   function toggleFloatMenu() {
     const expanded = $('floatingActions').classList.toggle('expanded');
+    $('floatActionGroup').inert = !expanded;
+    $('floatActionGroup').setAttribute('aria-hidden', String(!expanded));
     $('floatMenuBtn').setAttribute('aria-expanded', String(expanded));
     $('floatMenuBtn').setAttribute('aria-label', expanded ? '收起游戏功能' : '展开游戏功能');
   }
 
   function collapseFloatMenu() {
     $('floatingActions').classList.remove('expanded');
+    $('floatActionGroup').inert = true;
+    $('floatActionGroup').setAttribute('aria-hidden', 'true');
     $('floatMenuBtn').setAttribute('aria-expanded', 'false');
     $('floatMenuBtn').setAttribute('aria-label', '展开游戏功能');
   }
 
+  function romanNumeral(value) {
+    const numerals = ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'];
+    return numerals[value] || String(value);
+  }
+
   function updateCardStrip() {
     const cards = UPGRADES.filter((upgrade) => (upgradeLevels[upgrade.id] || 0) > 0);
-    const markup = cards.map((upgrade) => `<span class="mini-card" style="--card-color:${upgrade.color}" title="${upgrade.name} Lv.${upgradeLevels[upgrade.id]}">${upgrade.icon}</span>`).join('');
+    const markup = cards.map((upgrade) => `<span class="mini-card" style="--card-color:${upgrade.color}" title="${upgrade.name} ${romanNumeral(upgradeLevels[upgrade.id])}">${upgrade.icon}<small>${romanNumeral(upgradeLevels[upgrade.id])}</small></span>`).join('');
     $('portraitCards').innerHTML = markup || '<span class="muted-label">尚未获得卡牌</span>';
     $('hudCards').innerHTML = markup;
   }
@@ -2365,6 +2730,8 @@
   }
 
   function addLog(message) {
+    currentRunMetrics.events.push({ time: Math.round(runTime * 10) / 10, type: 'event', message });
+    if (currentRunMetrics.events.length > 400) currentRunMetrics.events.shift();
     const log = $('eventLog');
     const row = document.createElement('div');
     const time = document.createElement('time');
@@ -2415,7 +2782,8 @@
     if (boss) {
       $('bossHealthBar').style.width = `${clamp(boss.hp / boss.maxHp * 100, 0, 100)}%`;
       $('bossName').textContent = ROOMS[room - 1].name;
-      $('bossPhase').textContent = boss.hp < boss.maxHp * 0.5 ? 'PHASE 2 · ENRAGED' : 'PHASE 1';
+      const phaseName = boss.type === 'boss' ? (boss.hp < boss.maxHp * 0.5 ? 'PHASE 2 · BREAKER' : 'PHASE 1 · SENTINEL') : boss.type === 'boss2' ? (boss.hp < boss.maxHp * 0.5 ? 'PHASE 2 · ECLIPSE' : 'PHASE 1 · VOID') : (boss.hp < boss.maxHp * 0.5 ? 'PHASE 2 · SUPERNOVA' : 'PHASE 1 · SOLAR');
+      $('bossPhase').textContent = phaseName;
     }
     $('objectiveText').textContent = exitOpen ? '前往房间内的发光传送门'
       : roomType === 'treasure' ? '靠近古老宝箱，获取随机强化'
@@ -2445,8 +2813,15 @@
     $('weaponSlot1').textContent = `II · ${rarityInfo(getWeaponRarity(1)).name} ${WEAPONS[player.weapons[1]]?.name || '空'}`;
     $('weaponSlot0').classList.toggle('active', player.currentWeapon === 0);
     $('weaponSlot1').classList.toggle('active', player.currentWeapon === 1);
-    $('hudWeaponIcon').textContent = weapon.icon;
-    $('hudWeaponName').textContent = weapon.short;
+    for (let slot = 0; slot < 2; slot++) {
+      const slotWeapon = WEAPONS[player.weapons[slot]];
+      $(`hudWeaponIcon${slot}`).textContent = slotWeapon?.icon || '·';
+      $(`hudWeaponName${slot}`).textContent = slotWeapon?.short || '空';
+      $(`hudWeapon${slot}`).classList.toggle('active', player.currentWeapon === slot);
+      $(`hudWeapon${slot}`).disabled = !slotWeapon;
+    }
+    $('touchSwitch').textContent = '⇄';
+    $('touchSwitch').setAttribute('aria-label', `切换武器 · 当前${weapon.short}`);
     document.querySelectorAll('.map-node').forEach((node, index) => {
       node.classList.toggle('done', index + 1 < room);
       node.classList.toggle('current', index + 1 === room);
@@ -3054,28 +3429,77 @@
       ctx.beginPath();
       ctx.arc(x, y, 58 + Math.sin(elapsed * 3) * 4, 0, TAU);
       ctx.fill();
-      ctx.fillStyle = '#201b22';
-      ctx.fillRect(x - 31, y - 10, 62, 37);
-      ctx.fillStyle = '#6f4932';
-      ctx.fillRect(x - 27, y - 7, 54, 31);
-      ctx.fillStyle = '#9a6843';
-      ctx.fillRect(x - 27, y - 7, 54, 7);
-      ctx.fillStyle = '#d39a55';
-      ctx.fillRect(x - 29, y - 25, 58, 17);
-      ctx.fillStyle = '#f0c274';
-      ctx.fillRect(x - 25, y - 23, 50, 5);
-      ctx.fillStyle = '#463027';
+      const beam = ctx.createLinearGradient(0, y - 85, 0, y + 20);
+      beam.addColorStop(0, 'rgba(255,195,107,0)');
+      beam.addColorStop(1, open ? 'rgba(255,195,107,.24)' : 'rgba(255,195,107,.06)');
+      ctx.fillStyle = beam;
+      ctx.beginPath();
+      ctx.moveTo(x - 18, y - 90); ctx.lineTo(x + 18, y - 90); ctx.lineTo(x + 34, y + 15); ctx.lineTo(x - 34, y + 15); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#100e16';
+      ctx.fillRect(x - 35, y - 15, 70, 44);
+      ctx.fillRect(x - 30, y + 20, 60, 8);
+      ctx.fillStyle = '#4b3328';
+      ctx.fillRect(x - 31, y - 11, 62, 36);
+      ctx.fillStyle = '#8b5d3b';
+      ctx.fillRect(x - 27, y - 8, 54, 29);
+      ctx.fillStyle = '#b8844e';
+      ctx.fillRect(x - 27, y - 8, 54, 6);
+      ctx.fillStyle = '#5e4730';
+      ctx.fillRect(x - 25, y + 2, 50, 4);
+      ctx.fillRect(x - 22, y + 12, 44, 3);
+      ctx.fillStyle = '#d8a65b';
+      ctx.fillRect(x - 33, y - 5, 5, 31);
+      ctx.fillRect(x + 28, y - 5, 5, 31);
+      ctx.fillStyle = '#fff0b0';
+      ctx.fillRect(x - 31, y - 4, 2, 12);
+      ctx.fillRect(x + 29, y - 4, 2, 12);
       if (open) {
-        ctx.fillRect(x - 29, y - 39, 58, 12);
+        ctx.save();
+        ctx.translate(x, y - 14);
+        ctx.rotate(-0.28);
+        ctx.fillStyle = '#2a201d';
+        ctx.fillRect(-35, -18, 70, 20);
+        ctx.fillStyle = '#9a6843';
+        ctx.fillRect(-31, -15, 62, 14);
+        ctx.fillStyle = '#d39a55';
+        ctx.fillRect(-31, -15, 62, 5);
+        ctx.fillStyle = '#5e4730';
+        ctx.fillRect(-27, -6, 54, 4);
         ctx.fillStyle = '#ffc36b';
-        ctx.fillRect(x - 19, y - 5, 38, 4);
+        ctx.fillRect(-4, -14, 8, 12);
+        ctx.restore();
+        for (let i = 0; i < 7; i++) {
+          const cx = x - 21 + i * 7;
+          const cy = y - 3 + Math.sin(i * 2) * 3;
+          ctx.fillStyle = '#6c4523'; ctx.fillRect(cx - 3, cy - 5, 7, 10);
+          ctx.fillStyle = '#ffc36b'; ctx.fillRect(cx - 2, cy - 4, 5, 8);
+          ctx.fillStyle = '#fff0a8'; ctx.fillRect(cx - 1, cy - 3, 2, 5);
+        }
+        ctx.fillStyle = '#58e1d2';
+        ctx.fillRect(x - 10, y - 7, 6, 6);
+        ctx.fillStyle = '#c69aff';
+        ctx.fillRect(x + 5, y - 5, 6, 6);
       } else {
-        ctx.fillRect(x - 23, y - 12, 46, 4);
-        ctx.fillRect(x - 5, y - 14, 10, 15);
-        ctx.fillStyle = '#ffd98b';
-        ctx.fillRect(x - 2, y - 10, 4, 6);
+        ctx.fillStyle = '#2a201d';
+        ctx.fillRect(x - 34, y - 27, 68, 20);
+        ctx.fillStyle = '#9a6843';
+        ctx.fillRect(x - 30, y - 24, 60, 15);
+        ctx.fillStyle = '#d39a55';
+        ctx.fillRect(x - 30, y - 24, 60, 5);
+        ctx.fillStyle = '#5e4730';
+        ctx.fillRect(x - 28, y - 11, 56, 4);
+        ctx.fillStyle = '#ffc36b';
+        ctx.fillRect(x - 7, y - 21, 14, 16);
+        ctx.fillStyle = '#fff0b0';
+        ctx.fillRect(x - 3, y - 18, 6, 9);
+        ctx.fillStyle = '#58e1d2';
+        ctx.fillRect(x - 2, y - 16, 4, 4);
       }
-      if (!open && Math.random() < 0.08) addParticle(x + random(-25, 25), y - random(15, 45), '#ffc36b', 0.8, 2, 0, -20);
+      ctx.fillStyle = '#ffc36b';
+      ctx.globalAlpha = 0.5 + Math.sin(elapsed * 4) * 0.2;
+      ctx.fillRect(x - 26, y - 34, 3, 3); ctx.fillRect(x + 23, y - 31, 3, 3); ctx.fillRect(x + 30, y - 12, 2, 2);
+      ctx.globalAlpha = 1;
+      if (!open && Math.random() < 0.12) addParticle(x + random(-28, 28), y - random(20, 55), '#ffc36b', 0.8, 2, 0, -20);
     } else if (roomType === 'rest') {
       const x = W / 2;
       const y = 185;
@@ -3332,6 +3756,7 @@
 
     ctx.save();
     ctx.translate(Math.round(p.x), Math.round(p.y));
+    ctx.scale(1.12, 1.12);
     ctx.fillStyle = 'rgba(0,0,0,.36)';
     ctx.beginPath();
     ctx.ellipse(0, 20, p.dashTimer > 0 ? 27 : 21, 6, 0, 0, TAU);
@@ -3442,6 +3867,19 @@
     ctx.fillStyle = '#b8f36b';
     ctx.fillRect(-9, -16, 2, 2);
     ctx.fillRect(8, -13, 2, 2);
+    ctx.fillStyle = '#0c1b24';
+    ctx.fillRect(-7, 10, 5, 5);
+    ctx.fillRect(3, 10, 5, 5);
+    ctx.fillStyle = '#496671';
+    ctx.fillRect(-6, 10, 3, 3);
+    ctx.fillRect(4, 10, 3, 3);
+    ctx.fillStyle = '#d6b58f';
+    ctx.fillRect(side ? (face === 1 ? 6 : -9) : -5, -20, side ? 4 : 10, 2);
+    ctx.fillStyle = '#fff';
+    ctx.globalAlpha = 0.32;
+    ctx.fillRect(-8, -33, 2, 2);
+    ctx.fillRect(6, -29, 2, 2);
+    ctx.globalAlpha = 1;
 
     if (back) {
       ctx.fillStyle = '#172a33';
@@ -3533,6 +3971,7 @@
   function drawHeldWeapon(p) {
     const weapon = getCurrentWeapon();
     ctx.save();
+    ctx.scale(1.12, 1.12);
     const switchArc = p.switchPose > 0 ? Math.sin((1 - p.switchPose / 0.28) * Math.PI) : 0;
     ctx.translate(0, -5 + switchArc * 6);
     ctx.rotate(p.angle - switchArc * 0.75);
@@ -3848,6 +4287,13 @@
     ctx.fillRect(4, -6, 5, 2);
     ctx.fillRect(18, 5, 3, 2);
     ctx.fillRect(id === 'rail' ? 61 : 36, -5, 3, 2);
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = '#d9e7e6';
+    ctx.globalAlpha = 0.38;
+    ctx.fillRect(2, -6, 9, 1);
+    ctx.fillRect(25, -5, 7, 1);
+    ctx.fillRect(7, 4, 2, 2);
+    ctx.fillRect(31, 4, 2, 2);
     ctx.globalAlpha = 1;
     if (p.muzzle > 0) {
       ctx.fillStyle = `${weapon.color}55`;
@@ -4172,150 +4618,119 @@
         ctx.restore();
       }
     } else if (type === 'boss2') {
-      const pulse = Math.sin(time * 3.5) * 3;
+      const pulse = Math.sin(time * 4) * 3;
       const enraged = enemy && enemy.hp < enemy.maxHp * 0.5;
-      ctx.rotate(Math.sin(time * 1.5) * 0.035);
-      for (let i = 0; i < 4; i++) {
-        const angle = time * 0.7 + i * Math.PI / 2;
-        ctx.save(); ctx.translate(Math.cos(angle) * 55, Math.sin(angle) * 40 - 8); ctx.rotate(angle);
-        ctx.fillStyle = '#160f24'; ctx.fillRect(-12, -12, 24, 24);
-        ctx.fillStyle = color; ctx.fillRect(-8, -8, 16, 16);
-        ctx.fillStyle = '#e2d8ff'; ctx.fillRect(-3, -3, 6, 6); ctx.restore();
+      const casting = enemy?.state === 'teleport';
+      ctx.translate(0, -12 + Math.sin(time * 2.4) * 5);
+      if (casting) ctx.globalAlpha = 0.35 + Math.sin(time * 28) * 0.25;
+      ctx.save();
+      ctx.rotate(time * 0.45);
+      ctx.strokeStyle = enraged ? 'rgba(255,122,168,.75)' : 'rgba(198,154,255,.55)';
+      ctx.lineWidth = 3;
+      ctx.setLineDash([7, 9]);
+      ctx.beginPath(); ctx.arc(0, -30, 47, 0, TAU); ctx.stroke();
+      ctx.setLineDash([]);
+      for (let i = 0; i < 5; i++) {
+        const a = time * 1.4 + i * TAU / 5;
+        ctx.fillStyle = '#160f24'; ctx.fillRect(Math.cos(a) * 47 - 6, -30 + Math.sin(a) * 47 - 6, 12, 12);
+        ctx.fillStyle = i % 2 ? '#58e1d2' : '#e2d8ff'; ctx.fillRect(Math.cos(a) * 47 - 3, -30 + Math.sin(a) * 47 - 3, 6, 6);
       }
-      ctx.fillStyle = '#100b1c'; ctx.fillRect(-44, -48, 88, 94); ctx.fillRect(-34, -58, 68, 22);
-      ctx.fillStyle = '#3b2b56'; ctx.fillRect(-39, -43, 78, 83);
-      ctx.fillStyle = '#5c427a'; ctx.fillRect(-33, -37, 66, 71);
-      ctx.fillStyle = color; ctx.fillRect(-28, -32, 56, 12); ctx.fillRect(-34, -20, 9, 39); ctx.fillRect(25, -20, 9, 39);
-      ctx.fillStyle = '#a99aff'; ctx.fillRect(-23, -29, 16, 4); ctx.fillRect(10, -29, 13, 4);
-      ctx.fillStyle = '#21192f'; ctx.fillRect(-31, 12, 62, 20);
-      ctx.fillStyle = '#160f24'; ctx.fillRect(-55, -33, 18, 29); ctx.fillRect(37, -33, 18, 29); ctx.fillRect(-52, 23, 17, 20); ctx.fillRect(35, 23, 17, 20);
-      ctx.fillStyle = '#8f6fc0'; ctx.fillRect(-50, -28, 8, 18); ctx.fillRect(42, -28, 8, 18); ctx.fillRect(-47, 27, 8, 11); ctx.fillRect(39, 27, 8, 11);
-      ctx.fillStyle = '#d8c5ff'; ctx.fillRect(-34, -59, 10, 23); ctx.fillRect(24, -59, 10, 23);
-      ctx.fillStyle = '#21192f'; ctx.fillRect(-26, -18, 52, 26);
-      ctx.fillStyle = enraged ? '#ff7aa8' : '#ffe994'; ctx.fillRect(-19, -15 + pulse, 38, 20);
-      ctx.fillStyle = '#fff7da'; ctx.fillRect(-11, -12 + pulse, 22, 14);
-      ctx.fillStyle = '#c69aff'; ctx.fillRect(-6, -8 + pulse, 12, 7);
-      ctx.fillStyle = '#160f24'; ctx.fillRect(-3, -6 + pulse, 6, 3);
-      ctx.fillStyle = '#58e1d2'; ctx.fillRect(-26, 5, 5, 5); ctx.fillRect(21, 5, 5, 5);
-      if (enraged) {
-        ctx.strokeStyle = 'rgba(198,154,255,.6)'; ctx.lineWidth = 4;
-        ctx.beginPath(); ctx.arc(0, -5, 64 + Math.sin(time * 6) * 3, 0, TAU); ctx.stroke();
-      }
+      ctx.restore();
+      ctx.fillStyle = '#0d0a18';
+      ctx.beginPath(); ctx.moveTo(-42, 38); ctx.lineTo(-30, -16); ctx.lineTo(-16, -34); ctx.lineTo(16, -34); ctx.lineTo(31, -14); ctx.lineTo(43, 38); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#3b2b56';
+      ctx.beginPath(); ctx.moveTo(-34, 34); ctx.lineTo(-25, -12); ctx.lineTo(-13, -27); ctx.lineTo(13, -27); ctx.lineTo(26, -11); ctx.lineTo(35, 34); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#5c427a';
+      ctx.beginPath(); ctx.moveTo(-23, 28); ctx.lineTo(-18, -9); ctx.lineTo(-8, -21); ctx.lineTo(8, -21); ctx.lineTo(19, -8); ctx.lineTo(25, 28); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#21192f'; ctx.fillRect(-23, 20, 46, 9);
+      ctx.fillStyle = '#a99aff'; ctx.fillRect(-20, 18, 40, 3);
+      ctx.fillStyle = '#160f24'; ctx.fillRect(-25, -49, 50, 30); ctx.fillRect(-18, -58, 36, 12);
+      ctx.fillStyle = '#6b4b8d'; ctx.fillRect(-20, -45, 40, 23);
+      ctx.fillStyle = '#21192f'; ctx.fillRect(-15, -38, 30, 15);
+      ctx.fillStyle = enraged ? '#ff7aa8' : '#ffe994'; ctx.fillRect(-10, -34 + pulse, 20, 9);
+      ctx.fillStyle = '#fff7da'; ctx.fillRect(-6, -32 + pulse, 12, 5);
+      ctx.fillStyle = '#160f24'; ctx.fillRect(-3, -31 + pulse, 6, 3);
+      ctx.fillStyle = '#c69aff'; ctx.fillRect(-28, -22, 8, 29); ctx.fillRect(20, -22, 8, 29);
+      ctx.fillStyle = '#d8c5ff'; ctx.fillRect(-26, -19, 4, 20); ctx.fillRect(22, -19, 4, 20);
+      ctx.save(); ctx.translate(39, -4); ctx.rotate(-0.18 + Math.sin(time * 2) * 0.08);
+      ctx.fillStyle = '#160f24'; ctx.fillRect(-3, -48, 7, 86);
+      ctx.fillStyle = '#6b4b8d'; ctx.fillRect(-1, -44, 3, 76);
+      ctx.fillStyle = '#c69aff'; ctx.fillRect(-12, -57, 25, 22); ctx.fillRect(-7, -64, 15, 10);
+      ctx.fillStyle = '#e2d8ff'; ctx.fillRect(-7, -54, 15, 11);
+      ctx.fillStyle = '#fff7da'; ctx.fillRect(-3, -51, 7, 6);
+      ctx.restore();
+      ctx.fillStyle = '#58e1d2'; ctx.fillRect(-30, 8, 5, 5); ctx.fillRect(25, 8, 5, 5);
+      ctx.globalAlpha = 1;
     } else if (type === 'boss3') {
       const pulse = Math.sin(time * 4) * 3;
       const enraged = enemy && enemy.hp < enemy.maxHp * 0.5;
-      ctx.rotate(Math.sin(time * 1.1) * 0.025);
-      for (let i = 0; i < 8; i++) {
-        const angle = time * (enraged ? 1.1 : 0.55) + i * TAU / 8;
-        ctx.save(); ctx.translate(Math.cos(angle) * 70, Math.sin(angle) * 53 - 6); ctx.rotate(angle);
-        ctx.fillStyle = '#1b1119'; ctx.fillRect(-10, -14, 20, 28);
-        ctx.fillStyle = i % 2 ? '#ffc36b' : '#ff7aa8'; ctx.fillRect(-6, -10, 12, 20);
-        ctx.fillStyle = '#fff0b0'; ctx.fillRect(-2, -6, 4, 12); ctx.restore();
+      const wing = Math.sin(time * 2.2) * 5;
+      ctx.fillStyle = '#160d18';
+      ctx.beginPath(); ctx.moveTo(-28, -30); ctx.lineTo(-76, -54 - wing); ctx.lineTo(-64, -12); ctx.lineTo(-86, 2 + wing); ctx.lineTo(-42, 13); ctx.closePath(); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(28, -30); ctx.lineTo(76, -54 - wing); ctx.lineTo(64, -12); ctx.lineTo(86, 2 + wing); ctx.lineTo(42, 13); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#5e4730';
+      ctx.beginPath(); ctx.moveTo(-31, -27); ctx.lineTo(-67, -46 - wing); ctx.lineTo(-57, -13); ctx.lineTo(-75, -3 + wing); ctx.lineTo(-38, 7); ctx.closePath(); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(31, -27); ctx.lineTo(67, -46 - wing); ctx.lineTo(57, -13); ctx.lineTo(75, -3 + wing); ctx.lineTo(38, 7); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#ff9466'; ctx.fillRect(-65, -39 - wing, 17, 5); ctx.fillRect(48, -39 - wing, 17, 5); ctx.fillRect(-70, -7 + wing, 13, 4); ctx.fillRect(57, -7 + wing, 13, 4);
+      ctx.fillStyle = '#160d18'; ctx.fillRect(-48, 26, 27, 28); ctx.fillRect(21, 26, 27, 28);
+      ctx.fillStyle = '#3b2430'; ctx.fillRect(-43, 31, 17, 18); ctx.fillRect(26, 31, 17, 18);
+      ctx.fillStyle = '#a97842'; ctx.fillRect(-46, -40, 92, 79);
+      ctx.fillStyle = '#5e4730'; ctx.fillRect(-39, -34, 78, 65);
+      ctx.fillStyle = '#3b2430'; ctx.fillRect(-51, -37, 20, 40); ctx.fillRect(31, -37, 20, 40);
+      ctx.fillStyle = '#ff9466'; ctx.fillRect(-47, -31, 12, 25); ctx.fillRect(35, -31, 12, 25);
+      ctx.fillStyle = '#160d18'; ctx.fillRect(-35, -62, 17, 32); ctx.fillRect(18, -62, 17, 32);
+      ctx.fillStyle = '#ffc36b'; ctx.fillRect(-31, -57, 9, 22); ctx.fillRect(22, -57, 9, 22);
+      ctx.fillStyle = '#1b1119'; ctx.fillRect(-31, -19, 62, 35);
+      ctx.fillStyle = enraged ? '#ff6377' : '#ffc36b'; ctx.fillRect(-24, -14 + pulse, 48, 25);
+      ctx.fillStyle = '#fff7da'; ctx.fillRect(-16, -10 + pulse, 32, 16);
+      ctx.fillStyle = '#ff7aa8'; ctx.fillRect(-8, -7 + pulse, 16, 9);
+      ctx.fillStyle = '#1b1119'; ctx.fillRect(-3, -5 + pulse, 6, 4);
+      ctx.fillStyle = '#ffc36b'; ctx.fillRect(-28, 10, 6, 5); ctx.fillRect(22, 10, 6, 5);
+      for (let i = 0; i < 6; i++) {
+        const a = time * (enraged ? 1.2 : 0.65) + i * TAU / 6;
+        ctx.save(); ctx.translate(Math.cos(a) * 59, Math.sin(a) * 45 - 8); ctx.rotate(a);
+        ctx.fillStyle = '#1b1119'; ctx.fillRect(-8, -11, 16, 22);
+        ctx.fillStyle = i % 2 ? '#ff7aa8' : '#ffc36b'; ctx.fillRect(-5, -8, 10, 16);
+        ctx.fillStyle = '#fff0b0'; ctx.fillRect(-2, -5, 4, 10); ctx.restore();
       }
-      ctx.fillStyle = '#160d18'; ctx.fillRect(-50, -52, 100, 102); ctx.fillRect(-39, -64, 78, 24);
-      ctx.fillStyle = '#5e4730'; ctx.fillRect(-45, -47, 90, 92);
-      ctx.fillStyle = '#a97842'; ctx.fillRect(-38, -40, 76, 78);
-      ctx.fillStyle = '#3b2430'; ctx.fillRect(-32, -34, 64, 14); ctx.fillRect(-40, -20, 10, 45); ctx.fillRect(30, -20, 10, 45);
-      ctx.fillStyle = '#ffc36b'; ctx.fillRect(-26, -31, 18, 5); ctx.fillRect(9, -31, 17, 5);
-      ctx.fillStyle = '#2a1720'; ctx.fillRect(-54, -36, 20, 32); ctx.fillRect(34, -36, 20, 32); ctx.fillRect(-52, 24, 19, 23); ctx.fillRect(33, 24, 19, 23);
-      ctx.fillStyle = '#ff9466'; ctx.fillRect(-49, -30, 10, 19); ctx.fillRect(39, -30, 10, 19); ctx.fillRect(-47, 28, 9, 13); ctx.fillRect(38, 28, 9, 13);
-      ctx.fillStyle = '#3b2430'; ctx.fillRect(-37, -65, 13, 28); ctx.fillRect(24, -65, 13, 28);
-      ctx.fillStyle = '#ffc36b'; ctx.fillRect(-33, -60, 6, 20); ctx.fillRect(27, -60, 6, 20);
-      ctx.fillStyle = '#1b1119'; ctx.fillRect(-31, -20, 62, 31);
-      ctx.fillStyle = enraged ? '#ff6377' : '#ffc36b'; ctx.fillRect(-23, -16 + pulse, 46, 23);
-      ctx.fillStyle = '#fff7da'; ctx.fillRect(-14, -12 + pulse, 28, 16);
-      ctx.fillStyle = '#ff7aa8'; ctx.fillRect(-7, -8 + pulse, 14, 8);
-      ctx.fillStyle = '#1b1119'; ctx.fillRect(-3, -6 + pulse, 6, 3);
-      ctx.fillStyle = '#ff9466'; ctx.fillRect(-30, 10, 6, 5); ctx.fillRect(24, 10, 6, 5);
-      ctx.strokeStyle = enraged ? 'rgba(255,99,119,.65)' : 'rgba(255,195,107,.45)'; ctx.lineWidth = 4;
-      ctx.beginPath(); ctx.arc(0, -6, 60 + Math.sin(time * 5) * 4, 0, TAU); ctx.stroke();
+      if (enraged) {
+        ctx.strokeStyle = 'rgba(255,99,119,.7)'; ctx.lineWidth = 4;
+        ctx.beginPath(); ctx.arc(0, -5, 67 + Math.sin(time * 6) * 3, 0, TAU); ctx.stroke();
+      }
     } else if (type === 'boss') {
       const pulse = Math.sin(time * 3) * 2;
       const enraged = enemy && enemy.hp < enemy.maxHp * 0.5;
-      ctx.rotate(Math.sin(time * 1.2) * 0.03);
-      if (enraged) {
-        ctx.strokeStyle = `rgba(255,80,120,${0.28 + Math.sin(time * 7) * 0.12})`;
-        ctx.lineWidth = 4;
-        ctx.beginPath();
-        ctx.arc(0, 0, 62 + Math.sin(time * 4) * 4, 0, TAU);
-        ctx.stroke();
-      }
-      ctx.fillStyle = '#120b1c';
-      ctx.fillRect(-48, -46, 96, 92);
-      ctx.fillRect(-40, -54, 80, 18);
-      ctx.fillStyle = '#33213f';
-      ctx.fillRect(-43, -41, 86, 82);
-      ctx.fillStyle = '#52345e';
-      ctx.fillRect(-37, -36, 74, 72);
-      ctx.fillStyle = color;
-      ctx.fillRect(-31, -32, 62, 60);
-      ctx.fillStyle = enraged ? '#ff547d' : '#b85b98';
-      ctx.fillRect(-28, -29, 56, 9);
-      ctx.fillRect(-31, -20, 8, 38);
-      ctx.fillStyle = '#e49ac1';
-      ctx.fillRect(-24, -28, 15, 4);
-      ctx.fillRect(20, -28, 9, 4);
-      ctx.fillStyle = '#6e3e65';
-      ctx.fillRect(-25, -18, 50, 15);
-      ctx.fillStyle = '#21192f';
-      ctx.fillRect(-36, 12, 72, 18);
-      ctx.fillStyle = '#120b1c';
-      ctx.fillRect(-50, -30, 15, 26);
-      ctx.fillRect(35, -30, 15, 26);
-      ctx.fillRect(-50, 22, 15, 20);
-      ctx.fillRect(35, 22, 15, 20);
-      ctx.fillStyle = '#8f527f';
-      ctx.fillRect(-47, -26, 9, 17);
-      ctx.fillRect(38, -26, 9, 17);
-      ctx.fillRect(-47, 26, 9, 10);
-      ctx.fillRect(38, 26, 9, 10);
-      ctx.fillStyle = '#120b1c';
-      ctx.fillRect(-34, -55, 12, 22);
-      ctx.fillRect(22, -55, 12, 22);
-      ctx.fillStyle = '#d88cae';
-      ctx.fillRect(-31, -52, 6, 15);
-      ctx.fillRect(25, -52, 6, 15);
-      ctx.fillStyle = '#ffe994';
-      ctx.fillRect(-15, -16 + pulse, 30, 25);
-      ctx.strokeStyle = enraged ? 'rgba(255,120,150,.75)' : 'rgba(255,233,148,.5)';
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.arc(0, -3 + pulse, 24 + Math.sin(time * 5) * 2, 0, TAU);
-      ctx.stroke();
-      ctx.fillStyle = '#fff7da';
-      ctx.fillRect(-9, -12 + pulse, 18, 15);
-      ctx.fillStyle = enraged ? '#ff3d6e' : '#ff6e9d';
-      ctx.fillRect(-5, -8 + pulse, 10, 7);
-      ctx.fillStyle = '#120b1c';
-      ctx.fillRect(-3, -6 + pulse, 6, 3);
-      ctx.fillStyle = '#ffc36b';
-      ctx.fillRect(-27, 4, 5, 5);
-      ctx.fillRect(22, 4, 5, 5);
-      ctx.fillStyle = '#58e1d2';
-      ctx.fillRect(-20, 9, 5, 3);
-      ctx.fillRect(15, 9, 5, 3);
-      for (let i = 0; i < 6; i++) {
-        const a = time * (enraged ? 1.25 : 0.8) + i * TAU / 6;
-        const sx = Math.cos(a) * 61;
-        const sy = Math.sin(a) * 61;
-        ctx.save();
-        ctx.translate(sx, sy);
-        ctx.rotate(a);
-        ctx.fillStyle = '#120b1c';
-        ctx.fillRect(-8, -8, 16, 16);
-        ctx.fillStyle = i % 2 ? '#58e1d2' : '#ffb36b';
-        ctx.fillRect(-5, -5, 10, 10);
-        ctx.fillStyle = '#fff0b0';
-        ctx.fillRect(-2, -2, 4, 4);
-        ctx.restore();
-      }
-      ctx.strokeStyle = 'rgba(216,140,174,.28)';
-      ctx.lineWidth = 2;
-      ctx.setLineDash([8, 10]);
-      ctx.beginPath();
-      ctx.arc(0, 0, 49, time, time + Math.PI * 1.4);
-      ctx.stroke();
-      ctx.setLineDash([]);
+      const face = Math.cos(angle) >= 0 ? 1 : -1;
+      ctx.scale(face, 1);
+      ctx.fillStyle = '#120b1c'; ctx.fillRect(-28, 37, 20, 27); ctx.fillRect(8, 37, 20, 27);
+      ctx.fillStyle = '#52345e'; ctx.fillRect(-24, 40, 14, 19); ctx.fillRect(10, 40, 14, 19);
+      ctx.fillStyle = '#ff6e9d'; ctx.fillRect(-25, 55, 16, 5); ctx.fillRect(9, 55, 16, 5);
+      ctx.fillStyle = '#120b1c'; ctx.fillRect(-38, -28, 76, 72);
+      ctx.fillStyle = '#52345e'; ctx.fillRect(-32, -23, 64, 61);
+      ctx.fillStyle = color; ctx.fillRect(-26, -18, 52, 15); ctx.fillRect(-31, -4, 10, 34); ctx.fillRect(21, -4, 10, 34);
+      ctx.fillStyle = '#e49ac1'; ctx.fillRect(-22, -16, 17, 4); ctx.fillRect(8, -16, 14, 4);
+      ctx.fillStyle = '#21192f'; ctx.fillRect(-24, 6, 48, 17);
+      ctx.fillStyle = '#ffc36b'; ctx.fillRect(-4, 8, 8, 12);
+      ctx.fillStyle = '#120b1c'; ctx.fillRect(-29, -55, 58, 37); ctx.fillRect(-21, -64, 42, 13);
+      ctx.fillStyle = '#8f527f'; ctx.fillRect(-24, -50, 48, 27);
+      ctx.fillStyle = '#21192f'; ctx.fillRect(-19, -43, 38, 17);
+      ctx.fillStyle = enraged ? '#ff3d6e' : '#ffe994'; ctx.fillRect(-13, -39 + pulse, 26, 11);
+      ctx.fillStyle = '#fff7da'; ctx.fillRect(-8, -37 + pulse, 16, 6);
+      ctx.fillStyle = '#120b1c'; ctx.fillRect(-3, -36 + pulse, 6, 3);
+      ctx.fillStyle = '#120b1c'; ctx.fillRect(-58, -23, 22, 48); ctx.fillRect(36, -23, 22, 48);
+      ctx.fillStyle = '#8f527f'; ctx.fillRect(-53, -18, 13, 35); ctx.fillRect(40, -18, 13, 35);
+      ctx.fillStyle = '#58e1d2'; ctx.fillRect(-49, -12, 6, 20); ctx.fillRect(43, -12, 6, 20);
+      ctx.save(); ctx.translate(53, 4); ctx.rotate(enemy?.chargeState === 'windup' ? -1.1 : -0.35 + Math.sin(time * 2) * 0.08);
+      ctx.fillStyle = '#120b1c'; ctx.fillRect(-4, -10, 9, 48);
+      ctx.fillStyle = '#d88cae'; ctx.fillRect(-2, -7, 5, 39);
+      ctx.fillStyle = '#ffc36b'; ctx.fillRect(-12, -13, 25, 7);
+      ctx.fillStyle = '#e49ac1'; ctx.fillRect(4, -34, 10, 29); ctx.fillRect(10, -29, 15, 8);
+      ctx.fillStyle = '#fff7da'; ctx.fillRect(7, -31, 4, 22); ctx.fillRect(13, -28, 10, 3);
+      ctx.restore();
+      ctx.strokeStyle = enraged ? 'rgba(255,80,120,.65)' : 'rgba(255,233,148,.35)'; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.arc(0, -22, 43 + Math.sin(time * 4) * 2, 0, TAU); ctx.stroke();
+      ctx.scale(face, 1);
+
     }
     ctx.restore();
   }
@@ -4824,6 +5239,10 @@
     if (key === ' ' && !event.repeat) dash();
     if (key === 'q' && !event.repeat) switchWeapon();
     if (key === 'e' && !event.repeat) tryInteract();
+    if (key === 'escape' && !event.repeat && !$('historyModal').classList.contains('hidden')) {
+      closeHistory();
+      return;
+    }
     if (key === 'escape' && !event.repeat && !$('buildModal').classList.contains('hidden')) {
       closeBuild();
       return;
@@ -4902,12 +5321,19 @@
   $('touchDash').addEventListener('pointerdown', dash);
   $('touchSwitch').addEventListener('pointerdown', switchWeapon);
   $('touchInteract').addEventListener('pointerdown', tryInteract);
-  $('hudWeaponSwitch').addEventListener('click', switchWeapon);
+  $('hudWeapon0').addEventListener('click', () => switchToWeapon(0));
+  $('hudWeapon1').addEventListener('click', () => switchToWeapon(1));
 
   $('startBtn').addEventListener('click', startGame);
   $('continueBtn').addEventListener('click', continueGame);
   $('saveExitBtn').addEventListener('click', returnToMenu);
   $('againBtn').addEventListener('click', startGame);
+  $('historyBtn').addEventListener('click', openHistory);
+  $('endHistoryBtn').addEventListener('click', openHistory);
+  $('closeHistory').addEventListener('click', closeHistory);
+  $('exportJsonBtn').addEventListener('click', () => exportHistory('json'));
+  $('exportCsvBtn').addEventListener('click', () => exportHistory('csv'));
+  $('historyModal').addEventListener('click', (event) => { if (event.target === $('historyModal')) closeHistory(); });
   $('portraitButton').addEventListener('click', openBuild);
   $('hudProfileBtn').addEventListener('click', openBuild);
   $('closeBuild').addEventListener('click', closeBuild);
