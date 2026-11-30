@@ -230,6 +230,7 @@
   let upgradeLevels = {};
   let offeredUpgrades = [];
   let shopOffers = [];
+  let shopRefreshCount = 0;
   let currentRunMetrics = createRunMetrics();
 
   const keys = new Set();
@@ -625,7 +626,7 @@
     endlessCycle = 0;
     trialWave = 0;
     trialWaveCleared = false;
-    trialPrepChoices = trial ? 2 : 0;
+    trialPrepChoices = trial ? 3 : 0;
     ROOMS = trial ? [{ ...BASE_ROOMS[0], name: '试炼走廊', label: '试炼', modifier: '无尽波次', desc: '单一场景连续刷怪，每 3 波获得一次强化。', floor: '#171322', tile: '#231c33', accent: '#c69aff', style: 'trial' }] : ROOM_CHAPTERS[0];
     buildMap();
     room = 1;
@@ -661,7 +662,7 @@
     touch.y = 0;
     $('eventLog').innerHTML = '';
     $('seedLabel').textContent = String(seed).padStart(6, '0');
-    addLog(trial ? '试炼走廊已接入 · 开局两次强化 · 每 3 波继续强化' : endless ? '无尽模式已接入 · 怪物将持续变强' : '冒险者信号已接入');
+    addLog(trial ? '试炼走廊已接入 · 开局三次强化 · 每 3 波继续强化' : endless ? '无尽模式已接入 · 怪物将持续变强' : '冒险者信号已接入');
     startRoom();
   }
 
@@ -879,7 +880,7 @@
     const queue = [];
     if (trial) {
       const pool = ['slime', 'bat', 'gunner', 'charger', 'spitter', 'assassin', 'orbiter', 'laserDrone', 'sparkCrawler', 'phaseWraith', 'hexMage', 'sunFin', 'cometImp'];
-      const count = Math.min(42, 5 + Math.floor(wave * 1.45));
+      const count = wave === 1 ? 4 : Math.min(42, 5 + Math.floor(wave * 1.35));
       for (let i = 0; i < count; i++) queue.push(choice(pool));
       if (wave % 5 === 0) {
         queue.push(wave % 15 === 0 ? 'boss3' : wave % 10 === 0 ? 'boss2' : 'boss');
@@ -2411,12 +2412,12 @@
 
   function openSpecial(type, key) {
     state = 'special';
-    activeSpecial = { type, key, result: null, purchased: false };
+    activeSpecial = { type, key, result: null, purchased: false, spins: 0, spinning: false, purchasedOffers: new Set() };
     mouse.down = false;
     touch.firing = false;
     const titles = {
-      lottery: ['SUPER LOTTERY', '超级抽奖机', '花费 10 余烬，三枚转灯会为你选出奖励。'],
-      wheel: ['LUCKY WHEEL', '幸运大转盘', '免费转动一次，命运正在等你。'],
+      lottery: ['SUPER LOTTERY', '超级抽奖机', '最多抽取三次，后续抽取消耗更多余烬。'],
+      wheel: ['LUCKY WHEEL', '幸运大转盘', '首次免费，之后可消耗余烬再抽，最多三次。'],
       blackmarket: ['BLACK MARKET', '黑商', '“强大的东西，总要付出一点代价。”'],
       forge: ['STAR FORGE', '熔星重铸', '投入当前武器，随机换取另一把武器。品质越高，高品质概率越高。']
     };
@@ -2438,10 +2439,10 @@
     if (activeSpecial.type === 'lottery') {
       const symbols = ['◆', '✦', '†', '♥', '≋', '✹', '◉', '➶', '◈', '↑'];
       const strip = symbols.concat(symbols).map((symbol) => `<span class="reel-symbol">${symbol}</span>`).join('');
-      body.innerHTML = `<div class="slot-machine" id="slotMachine"><div class="machine-marquee">SUPER LUCKY</div><div class="slot-reels">${[0, 1, 2].map(() => `<div class="slot-reel"><div class="reel-strip">${strip}</div></div>`).join('')}<div class="payline"></div></div><div class="machine-lights"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><div class="slot-lever"><i></i></div><div class="machine-coin">BET 10</div></div><button class="primary-button" id="spinLotteryBtn">抽奖 · 10 余烬</button><div class="special-result" id="specialResult"></div>`;
+      body.innerHTML = `<div class="slot-machine" id="slotMachine"><div class="machine-marquee">SUPER LUCKY</div><div class="slot-reels">${[0, 1, 2].map(() => `<div class="slot-reel"><div class="reel-strip">${strip}</div></div>`).join('')}<div class="payline"></div></div><div class="machine-lights"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><div class="slot-lever"><i></i></div><div class="machine-coin">BET 10</div></div><button class="primary-button" id="spinLotteryBtn">抽奖</button><div class="special-result" id="specialResult"></div>`;
       $('spinLotteryBtn').addEventListener('click', spinLottery);
     } else if (activeSpecial.type === 'wheel') {
-      body.innerHTML = `<div class="wheel-stage" id="wheelStage"><div class="wheel-pointer"></div><div class="lucky-wheel" id="luckyWheel">${['◆','✦','†','♥','≋','✹'].map((icon, index) => `<span class="wheel-segment" style="transform:translate(-50%,-50%) rotate(${index * 60}deg) translateY(calc(var(--wheel-radius, 52px) * -1)) rotate(${-index * 60}deg)">${icon}</span>`).join('')}<div class="wheel-hub">✦</div></div></div><button class="primary-button" id="spinWheelBtn">免费转动</button><div class="special-result" id="specialResult"></div>`;
+      body.innerHTML = `<div class="wheel-stage" id="wheelStage"><div class="wheel-pointer"></div><div class="lucky-wheel" id="luckyWheel">${['◆','✦','†','♥','≋','✹'].map((icon, index) => `<span class="wheel-segment" style="transform:translate(-50%,-50%) rotate(${index * 60}deg) translateY(calc(var(--wheel-radius, 52px) * -1)) rotate(${-index * 60}deg)">${icon}</span>`).join('')}<div class="wheel-hub">✦</div></div></div><button class="primary-button" id="spinWheelBtn">转动</button><div class="special-result" id="specialResult"></div>`;
       $('spinWheelBtn').addEventListener('click', spinWheel);
     } else if (activeSpecial.type === 'forge') {
       const slot = player.currentWeapon;
@@ -2462,10 +2463,26 @@
       body.innerHTML = `<div class="special-offers">${offers.map((offer, index) => `<button class="special-offer" data-black-offer="${index}"><div class="offer-icon">${offer.icon}</div><h3>${offer.name}</h3><p>${offer.desc}</p><span class="offer-cost">${offer.cost}</span></button>`).join('')}</div><div class="special-result" id="specialResult"></div>`;
       body.querySelectorAll('[data-black-offer]').forEach((button) => {
         const index = Number(button.dataset.blackOffer);
-        button.disabled = (index === 0 && player.hp <= 20) || (index === 1 && coins < 30) || (index === 2 && player.hp <= 15);
+        button.disabled = activeSpecial.purchasedOffers.has(index) || (index === 0 && player.hp <= 20) || (index === 1 && coins < 30) || (index === 2 && player.hp <= 15);
         button.addEventListener('click', () => buyBlackOffer(index));
       });
     }
+    updateSpecialSpinButton();
+  }
+
+  function specialSpinCost(type) {
+    const costs = type === 'wheel' ? [0, 15, 25] : [10, 15, 20];
+    return costs[Math.min(2, activeSpecial?.spins || 0)];
+  }
+
+  function updateSpecialSpinButton() {
+    if (!activeSpecial) return;
+    const button = $(activeSpecial.type === 'lottery' ? 'spinLotteryBtn' : activeSpecial.type === 'wheel' ? 'spinWheelBtn' : '');
+    if (!button) return;
+    const spins = activeSpecial.spins || 0;
+    const cost = specialSpinCost(activeSpecial.type);
+    button.disabled = activeSpecial.spinning || spins >= 3 || coins < cost;
+    button.textContent = spins >= 3 ? '抽取次数已用完' : activeSpecial.spinning ? '抽取中…' : `${activeSpecial.type === 'wheel' ? '转动' : '抽奖'} · ${cost === 0 ? '免费' : `${cost} 余烬`} (${spins + 1}/3)`;
   }
 
   function rollSpecialReward(lucky = false) {
@@ -2502,9 +2519,12 @@
   }
 
   function spinLottery() {
-    if (!activeSpecial || activeSpecial.result || coins < 10) return;
-    spendCoins(10);
-    activeSpecial.purchased = true;
+    if (!activeSpecial || activeSpecial.type !== 'lottery' || activeSpecial.spinning || activeSpecial.spins >= 3) return;
+    const cost = specialSpinCost('lottery');
+    if (coins < cost) return;
+    spendCoins(cost);
+    activeSpecial.spins++;
+    activeSpecial.spinning = true;
     const token = ++specialSpinToken;
     const reward = rollSpecialReward(false);
     const symbols = ['◆', '✦', '†', '♥', '≋', '✹', '◉', '➶', '◈', '↑'];
@@ -2513,9 +2533,15 @@
     const targets = [Math.floor(Math.random() * symbols.length), targetIndex, Math.floor(Math.random() * symbols.length)];
     const reels = [...document.querySelectorAll('.slot-reel')];
     const machine = $('slotMachine');
+    machine.classList.remove('jackpot');
+    reels.forEach((reel) => {
+      reel.classList.remove('spinning', 'stop');
+      reel.querySelector('.reel-strip').style.transform = 'translateY(0)';
+    });
+    void machine.offsetWidth;
     machine.classList.add('spinning');
     reels.forEach((reel) => reel.classList.add('spinning'));
-    $('spinLotteryBtn').disabled = true;
+    updateSpecialSpinButton();
     $('leaveSpecialBtn').disabled = true;
     $('specialCoins').textContent = coins;
     [850, 1200, 1550].forEach((delay, index) => {
@@ -2534,29 +2560,41 @@
       machine.classList.remove('spinning');
       machine.classList.add('jackpot');
       applySpecialReward(reward);
-      $('spinLotteryBtn').textContent = '已抽奖';
+      activeSpecial.spinning = false;
+      updateSpecialSpinButton();
       $('leaveSpecialBtn').disabled = false;
     }, 1850);
   }
 
   function spinWheel() {
-    if (!activeSpecial || activeSpecial.result) return;
-    activeSpecial.purchased = true;
+    if (!activeSpecial || activeSpecial.type !== 'wheel' || activeSpecial.spinning || activeSpecial.spins >= 3) return;
+    const cost = specialSpinCost('wheel');
+    if (coins < cost) return;
+    if (cost > 0) spendCoins(cost);
+    activeSpecial.spins++;
+    activeSpecial.spinning = true;
     const token = ++specialSpinToken;
     const reward = rollSpecialReward(true);
     const segment = Math.floor(Math.random() * 6);
     const stage = $('wheelStage');
     const wheel = $('luckyWheel');
+    wheel.classList.remove('landed');
+    wheel.style.transition = 'none';
+    wheel.style.transform = 'rotate(0deg)';
+    void wheel.offsetWidth;
+    wheel.style.transition = '';
     stage.classList.add('spinning');
     wheel.style.transform = `rotate(${1440 - segment * 60}deg)`;
-    $('spinWheelBtn').disabled = true;
+    updateSpecialSpinButton();
     $('leaveSpecialBtn').disabled = true;
+    $('specialCoins').textContent = coins;
     setTimeout(() => {
       if (token !== specialSpinToken || state !== 'special') return;
       stage.classList.remove('spinning');
       wheel.classList.add('landed');
       applySpecialReward(reward);
-      $('spinWheelBtn').textContent = '奖励已生成';
+      activeSpecial.spinning = false;
+      updateSpecialSpinButton();
       $('leaveSpecialBtn').disabled = false;
     }, 1600);
   }
@@ -2594,11 +2632,11 @@
   }
 
   function buyBlackOffer(index) {
-    if (!activeSpecial || activeSpecial.purchased) return;
+    if (!activeSpecial || activeSpecial.type !== 'blackmarket' || activeSpecial.purchasedOffers.has(index)) return;
     if (index === 0 && player.hp <= 20) return;
     if (index === 1 && coins < 30) return;
     if (index === 2 && player.hp <= 15) return;
-    activeSpecial.purchased = true;
+    activeSpecial.purchasedOffers.add(index);
     if (index === 0) {
       player.hp -= 20;
       player.damage *= 1.08;
@@ -2620,7 +2658,10 @@
     }
     $('specialCoins').textContent = coins;
     $('specialResult').textContent = activeSpecial.result;
-    document.querySelectorAll('[data-black-offer]').forEach((button) => { button.disabled = true; });
+    document.querySelectorAll('[data-black-offer]').forEach((button) => {
+      const offerIndex = Number(button.dataset.blackOffer);
+      button.disabled = activeSpecial.purchasedOffers.has(offerIndex) || (offerIndex === 0 && player.hp <= 20) || (offerIndex === 1 && coins < 30) || (offerIndex === 2 && player.hp <= 15);
+    });
     sound('upgrade');
     updateUI();
   }
@@ -2704,8 +2745,34 @@
     ];
   }
 
+  function shopRefreshCost() {
+    return 8 + shopRefreshCount * 2;
+  }
+
+  function refreshShop() {
+    if (state !== 'shop' || !endless || shopRefreshCount >= 10) return;
+    const cost = shopRefreshCost();
+    if (coins < cost) { toast('余烬不足，无法刷新商品'); return; }
+    spendCoins(cost);
+    shopRefreshCount++;
+    generateShopOffers();
+    renderShop();
+    sound('pickup');
+    toast(`商品已刷新 · 还可刷新 ${10 - shopRefreshCount} 次`);
+  }
+
   function renderShop() {
     $('shopCoins').textContent = coins;
+    const refreshButton = $('refreshShopBtn');
+    refreshButton.classList.toggle('hidden', !endless);
+    if (endless) {
+      const cost = shopRefreshCost();
+      refreshButton.textContent = shopRefreshCount >= 10 ? '刷新次数已用完' : `刷新商品 · ${cost} 余烬`;
+      refreshButton.disabled = shopRefreshCount >= 10 || coins < cost;
+      $('shopRefreshInfo').textContent = `${shopRefreshCount} / 10`;
+    } else {
+      $('shopRefreshInfo').textContent = '';
+    }
     const container = $('shopOffers');
     container.innerHTML = '';
     shopOffers.forEach((offer, index) => {
@@ -2727,6 +2794,7 @@
     state = 'shop';
     mouse.down = false;
     touch.firing = false;
+    shopRefreshCount = 0;
     generateShopOffers();
     renderShop();
     $('shopScreen').classList.remove('hidden');
@@ -2797,8 +2865,8 @@
       button.addEventListener('click', () => selectUpgrade(index));
       container.appendChild(button);
     });
-    $('upgradeTitle').textContent = trial && trialPrepChoices > 0 ? `试炼准备 · ${3 - trialPrepChoices} / 2` : trial ? `试炼第 ${wave} 波完成` : pendingChapterAdvance ? '章节核心已击破' : '余烬回应了你';
-    $('upgradeSubtitle').textContent = trial && trialPrepChoices > 0 ? '开局选择两次强化，然后开始连续刷怪。' : trial ? '选择一项强化，下一波怪物将继续成长。' : pendingChapterAdvance ? '选择一项突破奖励，随后进入全新的遗迹章节。' : endless ? '选择一项强化；无尽模式每两间房间获得一次强化。' : '选择一项强化，继续向遗迹深处前进。';
+    $('upgradeTitle').textContent = trial && trialPrepChoices > 0 ? `试炼准备 · ${3 - trialPrepChoices} / 3` : trial ? `试炼第 ${wave} 波完成` : pendingChapterAdvance ? '章节核心已击破' : '余烬回应了你';
+    $('upgradeSubtitle').textContent = trial && trialPrepChoices > 0 ? '开局选择三次强化，然后开始连续刷怪。' : trial ? '选择一项强化，下一波怪物将继续成长。' : pendingChapterAdvance ? '选择一项突破奖励，随后进入全新的遗迹章节。' : endless ? '选择一项强化；无尽模式每两间房间获得一次强化。' : '选择一项强化，继续向遗迹深处前进。';
     document.querySelector('#upgradeScreen .eyebrow').textContent = trial && trialPrepChoices > 0 ? 'TRIAL PREPARATION' : trial ? 'TRIAL WAVE CLEARED' : pendingChapterAdvance ? 'CHAPTER CLEARED' : 'ROOM CLEARED';
     $('upgradeScreen').classList.remove('hidden');
     updateUI();
@@ -5941,6 +6009,7 @@
   $('doneLayoutBtn').addEventListener('click', closeLayoutEditor);
   $('resetLayoutBtn').addEventListener('click', resetButtonLayout);
   $('leaveShopBtn').addEventListener('click', leaveShop);
+  $('refreshShopBtn').addEventListener('click', refreshShop);
   $('enterChapterBtn').addEventListener('click', enterNextChapter);
   $('leaveSpecialBtn').addEventListener('click', finishSpecial);
   $('guideBtn').addEventListener('click', () => $('guideModal').classList.remove('hidden'));
